@@ -11,263 +11,264 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""The four Watcher tools. Every number comes from here; the agent never
-computes one itself. Direct HTTP scoring, two CSVs - no MCP, no service, no
-port.
+"""The Watcher's tools. Phase 1's four are unchanged in signature; get_fleet_status
+gains fields, and three new tools drive the playhead and the council.
+
+Every number comes from here; the agent never does arithmetic. State is named by
+the single well_state function in agent.physics so prose, table, and map all agree.
+The playhead's step -> as_of resolution lives in agent.playhead so every tool that
+omits `as_of` scores the frame currently on screen.
 """
 
-from typing import Optional, Sequence
+from typing import Any
 
-from langchain_core.tools import tool
+from langchain_core.language_models import BaseChatModel
+from langchain_core.tools import BaseTool, tool
 
-from agent.data import (
-    WELL_IDS,
+from agent.council import run_council
+from agent.data_access import (
+    _split_ops_log,
+    ops_log,
+    scoring_window,
+    telemetry_window,
+)
+from agent.data_access import (
+    ops_log_entries as _ops_log_entries_by_as_of,
+)
+from agent.physics import (
     WELL_POSITIONS,
-    DataError,
-    OpsLogEntry,
-    TelemetryRow,
-    current_row,
-    ops_log_entries,
-    window_ending_at,
+    incident_from_delta_flow,
+    well_state,
 )
-from agent.scoring import (
-    ScoringError,
-    score_probability,
-    score_with_explanations,
+from agent.playhead import (
+    acknowledge,
+    as_of_for_step,
+    current_step,
+    is_acknowledged,
+    playhead_row,
+    reset,
 )
-from agent.well_state import well_state, window_summary
+from agent.scoring import score, score_with_explanations
 
-# Exactly two ops-log event types can explain a sensor signature. The other
-# seven explain nothing, however close in time.
-_EXPLANATORY_EVENT_TYPES = frozenset({"pump_rate_change", "mud_transfer"})
-
-_ALL_CHANNELS = (
-    "flow_in_gpm",
-    "flow_out_gpm",
-    "delta_flow_gpm",
-    "spp_psi",
-    "gas_units",
-    "pit_volume_bbl",
-)
+# Lookback for the escalation check. Matches get_ops_log's default deliberately -
+# the two must agree, so requires_assessment and the log panel never disagree.
+ASSESSMENT_LOOKBACK_MINUTES: int = 15
 
 
-def _incident(state: str, delta_flow_gpm: float) -> Optional[str]:
-    """Name the incident from the sign of delta flow when the state is an event.
+def ops_log_entries(
+    well: str, step: int, lookback_minutes: int
+) -> list[dict[str, Any]]:
+    """Operations-log entries for a well at a STEP, within the lookback window.
 
-    The model does not provide this; positive delta flow = kick (fluid
-    entering), negative = lost circulation (fluid leaving). Null otherwise.
+    Thin step -> as_of adapter over the single log reader in data_access, so the
+    escalation check and get_ops_log read the log through the same code.
     """
-    if state == "kick":
-        return "kick"
-    if state == "lost circulation":
-        return "lost_circulation"
-    if state == "watch":
-        return None
-    return None
+    as_of = as_of_for_step(well, step)
+    return [
+        dict(entry)
+        for entry in _ops_log_entries_by_as_of(well, as_of, lookback_minutes)
+    ]
 
 
-def _score_one(well: str, as_of: Optional[str]) -> dict[str, object]:
-    """Score a single well and assemble the fleet-row shape."""
-    window, resolved = window_ending_at(well, as_of)
-    probability = score_probability(window)
-    summary = window_summary(window)
-    state = well_state(window, probability)
-    delta_flow = summary["delta_flow_gpm"]
-    well_event = probability >= 0.5
-    incident = _incident(state, delta_flow) if well_event else None
-    position = WELL_POSITIONS[well]
-    return {
-        "well": well,
-        "as_of": resolved,
-        "probability": round(probability, 3),
-        "well_event": well_event,
-        "incident": incident,
-        "state": state,
-        "delta_flow_gpm": delta_flow,
-        "pit_rate_bbl_per_min": summary["pit_rate_bbl_per_min"],
-        "spp_psi": summary["spp_psi"],
-        "gas_units": summary["gas_units"],
-        "latitude": position["latitude"],
-        "longitude": position["longitude"],
-    }
+def _requires_assessment(well: str, step: int, probability: float) -> bool:
+    """Whether THIS frame obliges the council to convene."""
+    if probability < 0.5:
+        return False
+    entries = [dict(entry) for entry in ops_log_entries(well, step, 15)]
+    explanatory, _ = _split_ops_log(entries)
+    return not explanatory
 
 
 @tool
-def get_fleet_status(as_of: Optional[str] = None) -> dict[str, object]:
-    """Score all four wells at `as_of` (default: latest). Call first for any
-    "how's the fleet" question. Four prediction calls.
+def get_fleet_status(as_of: str | None = None) -> dict[str, Any]:
+    """Score all four wells at the playhead (or an explicit ``as_of``). Call this
+    first for any "how's the fleet" question, and after every navigation. Makes
+    four prediction calls.
 
-    Args:
-        as_of: optional ISO 8601 UTC timestamp (e.g. 2026-03-01T00:31:00Z);
-            omit for the latest available reading. The earliest scorable moment
-            is 2026-03-01T00:02:00Z.
-
-    Returns a dict with `fleet`: a list of one entry per well, each with well,
-    as_of, probability, well_event, incident (kick|lost_circulation|null from
-    the sign of delta_flow when well_event is true, else null), state,
-    delta_flow_gpm, pit_rate_bbl_per_min, spp_psi, gas_units, and static
-    latitude/longitude (never scored, never reasoned over - present so the map
-    is fed by this same result).
+    ``as_of`` is an optional ISO 8601 UTC timestamp (e.g. 2026-03-01T00:31:00Z);
+    OMIT it to score the frame the playhead is on - that is the normal case. Returns
+    a fleet list, one entry per well, each carrying the probability, well_event,
+    incident, state word, the key channels, the static map position, and the Phase 2
+    fields: step, playhead, acknowledged, and requires_assessment (computed in code).
     """
-    try:
-        fleet = [_score_one(well, as_of) for well in WELL_IDS]
-    except (DataError, ScoringError) as exc:
-        return {"error": str(exc)}
+    # No explicit as_of means "the frame on screen": resolve it from the playhead
+    # step rather than the latest row. An explicit as_of still overrides for the
+    # time-travel questions Phase 1 answered.
+    step = current_step()
+    fleet: list[dict[str, Any]] = []
+    for well in WELL_POSITIONS:
+        well_as_of = as_of if as_of is not None else as_of_for_step(well, step)
+        resolved, window = scoring_window(well, well_as_of)
+        probability = score(well, window)
+        state = well_state(window, probability)
+        well_event = probability >= 0.5
+        current = window[-1]
+        delta_flow = float(current["delta_flow_gpm"])
+        latitude, longitude = WELL_POSITIONS[well]
+        fleet.append(
+            {
+                "well": well,
+                "as_of": resolved,
+                "step": step,
+                "playhead": playhead_row(step),
+                "probability": round(probability, 3),
+                "well_event": well_event,
+                "incident": incident_from_delta_flow(well_event, delta_flow),
+                "state": state,
+                "delta_flow_gpm": delta_flow,
+                "pit_rate_bbl_per_min": float(current["pit_rate_bbl_per_min"]),
+                "spp_psi": float(current["spp_psi"]),
+                "gas_units": float(current["gas_units"]),
+                "acknowledged": is_acknowledged(well),
+                "requires_assessment": _requires_assessment(well, step, probability),
+                "latitude": latitude,
+                "longitude": longitude,
+            }
+        )
     return {"fleet": fleet}
 
 
 @tool
-def score_well(well: str, as_of: Optional[str] = None) -> dict[str, object]:
-    """Score one well at `as_of` (default: latest) with prediction explanations.
+def score_well(well: str, as_of: str | None = None) -> dict[str, Any]:
+    """Score one well at ``as_of`` (default: latest) with prediction explanations.
 
-    Call repeatedly with different `as_of` values to narrate how a probability
-    ramped through onset.
-
-    Args:
-        well: GUY-001 through GUY-004.
-        as_of: optional ISO 8601 UTC timestamp; omit for the latest reading.
-            Earliest scorable is 2026-03-01T00:02:00Z; anything earlier errors.
-
-    Returns as_of (the exact timestamp scored), probability, explanations
-    (signed - negative argues AGAINST a well event), state, incident, the
-    window-median channels, and matched_rows (always 25 for a scorable as_of).
+    ``well`` is GUY-001 through GUY-004. ``as_of`` is an optional ISO 8601 UTC
+    timestamp; omit for the latest reading. Call repeatedly with different
+    ``as_of`` values to narrate how a probability ramped through onset. Returns
+    the resolved as_of, probability, signed explanations (negative argues AGAINST
+    a well event), and matched_rows (always 25 for a scorable as_of).
     """
-    try:
-        window, resolved = window_ending_at(well, as_of)
-        probability, explanations = score_with_explanations(window)
-    except (DataError, ScoringError) as exc:
-        return {"error": str(exc)}
-    summary = window_summary(window)
-    state = well_state(window, probability)
-    well_event = probability >= 0.5
-    incident = _incident(state, summary["delta_flow_gpm"]) if well_event else None
+    resolved, window = scoring_window(well, as_of)
+    probability, explanations = score_with_explanations(well, window)
     return {
-        "well": well,
         "as_of": resolved,
         "probability": round(probability, 3),
-        "well_event": well_event,
-        "incident": incident,
-        "state": state,
         "explanations": explanations,
-        "delta_flow_gpm": summary["delta_flow_gpm"],
-        "pit_rate_bbl_per_min": summary["pit_rate_bbl_per_min"],
-        "spp_psi": summary["spp_psi"],
-        "gas_units": summary["gas_units"],
         "matched_rows": len(window),
     }
 
 
-def _select_channels(
-    window: Sequence[TelemetryRow], channels: Optional[list[str]]
-) -> list[dict[str, object]]:
-    wanted = tuple(channels) if channels else _ALL_CHANNELS
-    invalid = [c for c in wanted if c not in _ALL_CHANNELS]
-    if invalid:
-        raise DataError(
-            f"unknown channel(s) {invalid}; choose from {', '.join(_ALL_CHANNELS)}"
-        )
-    out: list[dict[str, object]] = []
-    for row in window:
-        entry: dict[str, object] = {"timestamp": row["timestamp"]}
-        for channel in wanted:
-            entry[channel] = float(row[channel])
-        out.append(entry)
-    return out
-
-
 @tool
 def get_well_telemetry(
-    well: str,
-    as_of: Optional[str] = None,
-    channels: Optional[list[str]] = None,
-) -> dict[str, object]:
-    """Raw telemetry window for one well ending at `as_of`, all six channels
-    including the three the model does not see. No scoring, no deployment call.
+    well: str, as_of: str | None = None, channels: list[str] | None = None
+) -> dict[str, Any]:
+    """Raw telemetry window for one well ending at ``as_of``, all six channels
+    including the three the model does not see (flow_out_gpm, gas_units,
+    pit_volume_bbl). No scoring, no deployment call.
 
-    Args:
-        well: GUY-001 through GUY-004.
-        as_of: optional ISO 8601 UTC timestamp; omit for the latest reading.
-        channels: optional subset of the six channels; empty/omitted means all
-            six (flow_in_gpm, flow_out_gpm, delta_flow_gpm, spp_psi, gas_units,
-            pit_volume_bbl).
-
-    Returns as_of, rows (the window), current (the newest row) and
-    cumulative_pit_change_bbl (volume gained or lost across the window -
-    severity, not detection).
+    ``well`` is GUY-001 through GUY-004. ``as_of`` is an optional ISO 8601 UTC
+    timestamp; omit for the latest. ``channels`` is an optional subset; omit or
+    pass empty for all six. Returns the resolved as_of, the rows, the current
+    (newest) reading, and the cumulative pit change across the window (severity,
+    not detection).
     """
-    try:
-        window, resolved = window_ending_at(well, as_of)
-        rows = _select_channels(window, channels)
-    except DataError as exc:
-        return {"error": str(exc)}
-    newest = current_row(window)
-    oldest = window[0]
-    cumulative_pit_change = round(
-        float(newest["pit_volume_bbl"]) - float(oldest["pit_volume_bbl"]), 3
-    )
-    current: dict[str, object] = {
-        channel: float(newest[channel]) for channel in _ALL_CHANNELS
-    }
-    current["timestamp"] = newest["timestamp"]
+    resolved, rows, current, cumulative = telemetry_window(well, as_of, channels)
     return {
-        "well": well,
         "as_of": resolved,
         "rows": rows,
         "current": current,
-        "cumulative_pit_change_bbl": cumulative_pit_change,
+        "cumulative_pit_change_bbl": round(cumulative, 3),
     }
 
 
 @tool
 def get_ops_log(
-    well: str,
-    as_of: Optional[str] = None,
-    lookback_minutes: int = 15,
-) -> dict[str, object]:
+    well: str, as_of: str | None = None, lookback_minutes: int = 15
+) -> dict[str, Any]:
     """Operations log entries for a well as of a moment. THE MODEL CANNOT SEE
     THIS - it is how you tell a commanded operation from a formation event.
 
-    Call only AFTER physics has named the state. An entry is active when
-    timestamp <= as_of <= timestamp + duration_min; instant entries (duration 0)
-    are never active. A finished entry is history, never a cause.
+    ``well`` is GUY-001 through GUY-004. ``as_of`` is an optional ISO 8601 UTC
+    timestamp; omit for the latest. ``lookback_minutes`` defaults to 15 and stays
+    wider than the scoring window on purpose so an operation already under way is
+    visible.
 
-    Args:
-        well: GUY-001 through GUY-004.
-        as_of: optional ISO 8601 UTC timestamp; omit for the latest reading.
-        lookback_minutes: how far back to look (default 15). Kept wider than the
-            scoring window on purpose so an operation already under way is
-            visible.
-
-    Returns entries (all in the lookback), explanatory (still-active entries
-    that could account for a flow or pit change - only pump_rate_change and
-    mud_transfer qualify) and stale_explanatory (the same two types but finished
-    before as_of - history, not a cause). An empty explanatory list during a pit
-    gain stays significant even with a stale entry beside it.
+    An entry is active when timestamp <= as_of <= timestamp + duration_min;
+    instant entries carry 0 and are never active. Returns all entries in the
+    window, plus explanatory (still-active pump_rate_change or mud_transfer that
+    could account for a flow or pit change) and stale_explanatory (same types,
+    finished before as_of - history, not a cause) as SEPARATE lists.
     """
-    try:
-        # Resolve as_of the same way scoring does (latest if omitted).
-        _, resolved = window_ending_at(well, as_of)
-        entries: list[OpsLogEntry] = ops_log_entries(well, resolved, lookback_minutes)
-    except DataError as exc:
-        return {"error": str(exc)}
-
-    explanatory = [
-        e
-        for e in entries
-        if e["event_type"] in _EXPLANATORY_EVENT_TYPES and e["still_active"]
-    ]
-    stale_explanatory = [
-        e
-        for e in entries
-        if e["event_type"] in _EXPLANATORY_EVENT_TYPES and not e["still_active"]
-    ]
+    entries, explanatory, stale_explanatory = ops_log(well, as_of, lookback_minutes)
     return {
-        "well": well,
-        "as_of": resolved,
         "entries": entries,
         "explanatory": explanatory,
         "stale_explanatory": stale_explanatory,
     }
 
 
-WATCHER_TOOLS = [get_fleet_status, score_well, get_well_telemetry, get_ops_log]
+def _make_assess_incident(llm: BaseChatModel) -> BaseTool:
+    """Bind the council tool to the LLM. One LLM call (tagged nostream) produces
+    both positions; the deterministic renderer builds the card and the Well Control
+    veto is applied in code.
+    """
+
+    @tool
+    def assess_incident(well: str) -> dict[str, Any]:
+        """Convene the two-person council on a well the model has flagged. Call this
+        for any well whose requires_assessment is true, in the same turn.
+
+        ``well`` is GUY-001 through GUY-004. Re-scores and re-reads the log at the
+        current frame so the brief cites current values. Returns ``brief`` (the
+        rendered card) and ``verdict`` (incident, probability, urgency, company_man,
+        well_control, actions, veto_applied, ops_log_explains, step). A routine
+        verdict carries no panel; immediate or elevated does.
+        """
+        step = current_step()
+        as_of = as_of_for_step(well, step)
+        resolved, window = scoring_window(well, as_of)
+        probability, explanations = score_with_explanations(well, window)
+        well_event = probability >= 0.5
+        delta_flow = float(window[-1]["delta_flow_gpm"])
+        incident = incident_from_delta_flow(well_event, delta_flow) or well_state(
+            window, probability
+        )
+        state_word = well_state(window, probability)
+        entries, explanatory, stale_explanatory = ops_log(
+            well, as_of, ASSESSMENT_LOOKBACK_MINUTES
+        )
+        brief, verdict = run_council(
+            llm,
+            well=well,
+            step=step,
+            incident=incident,
+            probability=probability,
+            state_word=state_word,
+            window=window,
+            explanations=explanations,
+            explanatory=explanatory,
+            stale_explanatory=stale_explanatory,
+        )
+        return {"brief": brief, "verdict": verdict}
+
+    return assess_incident
+
+
+@tool
+def acknowledge_incident(well: str) -> dict[str, Any]:
+    """Record that the operator has seen the verdict on a well. This flag is the
+    state of record - the agent never decides on the operator's behalf. Persisted
+    alongside the playhead, cleared by reset_fleet.
+
+    ``well`` is GUY-001 through GUY-004. Returns the acknowledged flag.
+    """
+    return {"well": well, "acknowledged": acknowledge(well)}
+
+
+@tool
+def reset_fleet() -> dict[str, Any]:
+    """Set the playhead step to 0 and clear acknowledgements. Returns the new step."""
+    return {"step": reset()}
+
+
+def build_agent_tools(llm: BaseChatModel) -> list[BaseTool]:
+    """All seven tools. The council tool closes over ``llm``; the rest are static."""
+    return [
+        get_fleet_status,
+        score_well,
+        get_well_telemetry,
+        get_ops_log,
+        _make_assess_incident(llm),
+        acknowledge_incident,
+        reset_fleet,
+    ]

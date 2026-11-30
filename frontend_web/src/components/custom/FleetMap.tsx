@@ -20,9 +20,13 @@ import type { FleetWell } from '@/api/fleet/types';
 
 // A circle radius in metres that reads well at zoom 9 on this block.
 const CIRCLE_RADIUS_M = 2600;
+// The escalation ring and the acknowledged marker sit outside the state circle
+// so the state word keeps the well's colour to itself.
+const RING_RADIUS_M = 3900;
+const ACK_RADIUS_M = 4900;
 
 export function FleetMap() {
-  const { fleet, asOf, stale } = useFleet();
+  const { fleet, asOf, stale, step } = useFleet();
 
   // Index the newest scores by well so static positions drive placement and
   // the fleet result only drives colour and numbers.
@@ -75,6 +79,8 @@ export function FleetMap() {
                       <div>pit rate: {scored.pit_rate_bbl_per_min} bbl/min</div>
                       <div>SPP: {scored.spp_psi} psi</div>
                       <div>as of: {scored.as_of}</div>
+                      {scored.requires_assessment && <div>awaiting council verdict</div>}
+                      {scored.acknowledged && <div>acknowledged by the operator</div>}
                     </>
                   )}
                 </div>
@@ -82,14 +88,64 @@ export function FleetMap() {
             </Circle>
           );
         })}
+
+        {/* ESCALATION RING - on any well the CODE says needs the council, never
+            on the one with the biggest pit gain. This is what the map earns its
+            place for: one glance says which well owes a verdict. */}
+        {WELL_POSITIONS.map(pos => {
+          const scored = byWell.get(pos.well);
+          if (!scored?.requires_assessment) {
+            return null;
+          }
+          return (
+            <Circle
+              key={`${pos.well}-ring`}
+              center={[pos.latitude, pos.longitude]}
+              radius={RING_RADIUS_M}
+              interactive={false}
+              pathOptions={{
+                color: '#dc2626',
+                fillOpacity: 0,
+                opacity: stale ? 0.4 : 0.95,
+                weight: 3,
+                dashArray: '6 6',
+              }}
+            />
+          );
+        })}
+
+        {/* ACKNOWLEDGED - visually distinct from the ring, because detected,
+            escalated and acknowledged are three different states. Solid, wider,
+            and a calmer hue: a human has seen this one. */}
+        {WELL_POSITIONS.map(pos => {
+          const scored = byWell.get(pos.well);
+          if (!scored?.acknowledged) {
+            return null;
+          }
+          return (
+            <Circle
+              key={`${pos.well}-ack`}
+              center={[pos.latitude, pos.longitude]}
+              radius={ACK_RADIUS_M}
+              interactive={false}
+              pathOptions={{
+                color: '#0ea5e9',
+                fillOpacity: 0,
+                opacity: stale ? 0.35 : 0.9,
+                weight: 2,
+              }}
+            />
+          );
+        })}
       </MapContainer>
 
-      {/* SHOW THE as_of ON THE MAP ITSELF - the build is stateless, so the map
-          shows whatever moment the last tool call used, never "now". */}
+      {/* SHOW THE STEP ON THE MAP ITSELF, where Phase 1 showed an as_of, so the
+          map can never disagree with the table about which frame is on screen. */}
       <div className="pointer-events-none absolute top-2 left-2 z-[1000] rounded bg-background/85 px-2 py-1 text-xs text-foreground shadow">
         <div className="font-medium">{MAP_LABEL}</div>
-        <div>
-          {asOf ? `as of ${asOf}` : 'not yet scored - ask "what\u2019s the fleet doing?"'}
+        <div className="tabular-nums">
+          {step === null ? 'not yet scored' : `step ${step}`}
+          {asOf ? ` \u00b7 as of ${asOf}` : ''}
           {stale && asOf ? ' (stale)' : ''}
         </div>
       </div>

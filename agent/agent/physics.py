@@ -11,13 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""The state function - COPY VERBATIM, DO NOT RE-DERIVE.
-
-Physics names the shape; the model decides if the formation is involved. One
-implementation, called from everywhere: the agent's prose, the markdown table,
-and the map colouring. There is no second version anywhere.
-"""
-
 import statistics
 from typing import Sequence, TypedDict
 
@@ -79,20 +72,40 @@ def well_state(window: Sequence[TelemetryRow], probability: float) -> str:
     return "quiet"
 
 
-class WindowSummary(TypedDict):
-    """Median-over-the-window directions and values used by prose and the map."""
+class OpsLogEntry(TypedDict):
+    timestamp: str
+    event_type: str
+    detail: str
+    duration_min: float
+    minutes_ago: float
+    still_active: bool
 
-    delta_flow_gpm: float
-    pit_rate_bbl_per_min: float
-    spp_psi: float
-    gas_units: float
+
+# Static UI metadata from the spec's `wells` block. Not a model input, never
+# evidence, never scored. Present only so the map has something to plot.
+WELL_POSITIONS: dict[str, tuple[float, float]] = {
+    "GUY-001": (7.420, -57.120),
+    "GUY-002": (7.350, -57.040),
+    "GUY-003": (7.480, -56.980),
+    "GUY-004": (7.290, -57.190),
+}
+
+WELL_IDS: list[str] = ["GUY-001", "GUY-002", "GUY-003", "GUY-004"]
+
+# The row being scored plus the 24 before it. Not negotiable.
+SCORING_WINDOW_ROWS: int = 25
+
+# Earliest scorable as_of - use this literal, do not re-derive from row indices.
+EARLIEST_SCORABLE_AS_OF: str = "2026-03-01T00:02:00Z"
 
 
-def window_summary(window: Sequence[TelemetryRow]) -> WindowSummary:
-    """Median values over the whole window - direction, never a single row."""
-    return WindowSummary(
-        delta_flow_gpm=round(_median(window, "delta_flow_gpm"), 3),
-        pit_rate_bbl_per_min=round(_median(window, "pit_rate_bbl_per_min"), 3),
-        spp_psi=round(_median(window, "spp_psi"), 3),
-        gas_units=round(_median(window, "gas_units"), 3),
-    )
+def incident_from_delta_flow(well_event: bool, delta_flow_gpm: float) -> str | None:
+    """At high probability the sign of delta flow names the incident.
+
+    Positive delta flow (flow out exceeding flow in) is a kick; negative is a
+    lost circulation. The model does not provide this - it only says whether the
+    formation is involved. Null when well_event is false.
+    """
+    if not well_event:
+        return None
+    return "kick" if delta_flow_gpm > 0 else "lost_circulation"

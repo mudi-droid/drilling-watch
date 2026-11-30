@@ -17,14 +17,7 @@ general:
     tracing:
       otelcollector:
         _type: datarobot_otelcollector
-        # `project` becomes the span resource's service.name, which DataRobot parses as
-        # <entity_type>-<entity_id> to file the trace. Inside a deployment the entity also
-        # arrives in the X-DataRobot-Entity-Id header that the exporter derives from
-        # MLOPS_DEPLOYMENT_ID, and this stays `agent`. Neither of those env vars exists
-        # under `dr run dev`, so for local work .env names the use case entity instead and
-        # the traces land where the Tracing tab is looking. Endpoint is derived from
-        # DATAROBOT_ENDPOINT either way.
-        project: ${DATAROBOT_OTEL_SERVICE_NAME:-agent}
+        project: agent
   front_end:
     _type: dragent_fastapi
     # Step adaptor is not necessary for custom agents
@@ -34,40 +27,33 @@ general:
     a2a:
       server:
         name: Drilling Watch
-        description: A remote-operations Watcher for a four-well offshore drilling fleet. A deployed DataRobot classifier
-          answers whether the formation is involved; the agent names the incident (kick or lost circulation), reconciles it
-          against the operations log, and says whether a human needs to act.
+        description: A remote-operations agent watching four wells on a replayed hour of telemetry. It interprets a deployed
+          DataRobot classifier, reconciles it against the operations log, names the incident, and says whether a human needs
+          to act.
       skills:  # Optional: advertise specific skills in the agent card
-        - id: fleet_status
-          name: Fleet Status
-          description: Scores all four wells and renders a status table with delta flow, pit rate, SPP, gas, probability and
-            state word.
-          tags: []
-          examples: ["What's the fleet doing?", "Give me fleet status at 00:31"]
-        - id: assess_well
-          name: Assess a Well
-          description: Scores one well (optionally at a named time), names any incident, and reconciles it against the operations
-            log.
+        - id: watch_fleet
+          name: Watch Fleet
+          description: Scores the four wells, names any incident, reconciles against the ops log, and decides whether a human
+            needs to act.
           tags: []
           examples:
-            - Why did you flag GUY-001?
+            - What's the fleet doing?
             - The pit is gaining on GUY-002 - should I be worried?
-            - Walk me through how the kick on GUY-002 developed, from onset to now.
-      # Optional: Okta cross-application access (XAA) authentication for this agent's A2A endpoints.
-      # Uncomment to advertise XAA requirements on the agent card. See docs/agent/agent2agent-auth.md.
-      # cross_application_access:
-      #   token_exchange:
-      #     trusted_issuer: "https://your-org.okta.com"
-      #     audience: "https://your-org.okta.com/oauth2/ausXXXXXXXXXXXXXXX"
-      #   token_request:
-      #     token_url: "https://your-org.okta.com/oauth2/ausXXXXXXXXXXXXXXX/v1/token"
-      #     audience: "https://example.com/agents/my-agent-id"
-      #     scopes:
-      #       - "dr.impersonation"
-      # Optional: external identity and URL overrides published on the agent card.
-      # external:
-      #   id: "my-agent-id"
-      #   url: "https://my-agent-id.example.com/a2a/"
+            # Optional: Okta cross-application access (XAA) authentication for this agent's A2A endpoints.
+            # Uncomment to advertise XAA requirements on the agent card. See docs/agent/agent2agent-auth.md.
+            # cross_application_access:
+            #   token_exchange:
+            #     trusted_issuer: "https://your-org.okta.com"
+            #     audience: "https://your-org.okta.com/oauth2/ausXXXXXXXXXXXXXXX"
+            #   token_request:
+            #     token_url: "https://your-org.okta.com/oauth2/ausXXXXXXXXXXXXXXX/v1/token"
+            #     audience: "https://example.com/agents/my-agent-id"
+            #     scopes:
+            #       - "dr.impersonation"
+            # Optional: external identity and URL overrides published on the agent card.
+            # external:
+            #   id: "my-agent-id"
+            #   url: "https://my-agent-id.example.com/a2a/"
 # To connect this agent to a remote A2A agent, uncomment the block below and add the
 # function group name to the workflow's tool_names list.
 # For Okta XAA auth, use auth_provider: okta_auth instead of datarobot_auth.
@@ -76,41 +62,52 @@ general:
 #     _type: authenticated_a2a_client
 #     url: "https://app.datarobot.com/api/v2/deployments/<deployment-id>/directAccess/a2a/"
 #     auth_provider: datarobot_auth
+functions:
+  langgraph_agent:
+    _type: langgraph_agent
+    llm_name: datarobot_llm
+    description: Drilling Watch - four-well remote-operations watcher
+    # tool_names:
+    #   - remote_agent
 llms:
   datarobot_llm:
     _type: datarobot-llm-component
-    # Named here rather than left to the environment. The upgraded config
-    # exposes the model as `_default_model`, and pydantic treats a leading
-    # underscore as private, so LLM_DEFAULT_MODEL in .env never reaches the
-    # component and the first message fails with "Model name is required".
-    model_name: datarobot/azure/gpt-5-4-2026-03-05
-  # To enable LLM provider fallback/failover, remove the datarobot_llm block above and uncomment the following:
-  # datarobot_llm:
-  #   _type: datarobot-llm-router
-  #   primary:
-  #     use_datarobot_llm_gateway: true
-  #     llm_default_model: azure/gpt-5-mini-2025-08-07
-  #   fallbacks:
-  #     - use_datarobot_llm_gateway: true
-  #       llm_default_model: anthropic/claude-opus-4-20250514
-  #   num_retries: 1
+    # To enable LLM provider fallback/failover, remove the datarobot_llm block above and uncomment the following:
+    # datarobot_llm:
+    #   _type: datarobot-llm-router
+    #   primary:
+    #     llm_use_datarobot_llm_gateway: true
+    #     llm_default_model: azure/gpt-5-mini-2025-08-07
+    #   fallbacks:
+    #     - llm_use_datarobot_llm_gateway: true
+    #       llm_default_model: anthropic/claude-opus-4-20250514
+    #   num_retries: 1
+memory:
+  mem0_memory:
+    _type: dr_mem0_memory
 workflow:
-  _type: langgraph_agent
+  # When memory is not configured streaming_memory_agent is a passthrough so it is safe to use
+  # unconditionally. To configure memory choose agent memory provider "Mem0" and set MEM0_API_KEY
+  # in .env or choose agent memory provider "Datarobot Memory Service" and AGENT_MEMORY_SPACE_ID
+  # will be created during `task deploy-dev`.
+  _type: streaming_memory_agent
+  inner_agent_name: langgraph_agent
+  memory_name: mem0_memory
   llm_name: datarobot_llm
-  description: Drilling Watch - a four-well remote-drilling Watcher agent
-  # NAT names span attributes after the OpenInference convention (input.value); the
-  # Tracing tab reads the OpenTelemetry GenAI one (gen_ai.prompt). This translates.
-  # Without it the token counts arrive and Prompt and Completion stay empty.
-  middleware:
-    - datarobot_otel_conventions
-  # tool_names:
-  #   - remote_agent
+  description: Drilling Watch watcher with automatic memory capture and retrieval
+  middleware: [datarobot_moderation, datarobot_otel_conventions]
 middleware:
+  datarobot_moderation:
+    # Guards can be configured inline by adding the moderation field here.
+    # See the Guardrails Configuration Guide at https://pypi.org/project/datarobot-moderations/
+    # If there is no inline configuration then moderation_config.yaml will be loaded, if present.
+    # If no guards are configured then the middleware is a no-op.
+    _type: datarobot_moderation
   datarobot_otel_conventions:
     _type: datarobot_otel_conventions
 authentication:
   datarobot_auth:
     _type: datarobot_api_key
-  # Uncomment for Okta XAA authentication (requires PRINCIPAL_ID and PRIVATE_JWK env vars):
+  # Uncomment for Okta XAA authentication (requires IDP_AGENT_ID and IDP_AGENT_PRIVATE_KEY_JWK env vars):
   # okta_auth:
   #   _type: okta_cross_app_access

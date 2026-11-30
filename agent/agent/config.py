@@ -41,16 +41,25 @@ class Config(DataRobotAppFrameworkBaseSettings):  # type: ignore[misc]
     datarobot_endpoint: str = "https://app.datarobot.com/api/v2"
     datarobot_api_token: str | None = None
 
-    # Settings for the "" LLM component instance, read from _DEPLOYMENT_ID,
-    # _DEFAULT_MODEL and so on. A second LLM component brings its own set of
+    # Settings for the "llm" LLM component instance, read from LLM_DEPLOYMENT_ID,
+    # LLM_DEFAULT_MODEL and so on. A second LLM component brings its own set of
     # these fields under its own name.
-    _deployment_id: str | None = None
-    _default_model: str = "datarobot/azure/gpt-5-mini-2025-08-07"
-    _nim_deployment_id: str | None = None
-    _use_datarobot_llm_gateway: bool = True
+    llm_deployment_id: str | None = None
+    llm_default_model: str = "datarobot/azure/gpt-5-mini-2025-08-07"
+    llm_nim_deployment_id: str | None = None
+    llm_use_datarobot_llm_gateway: bool = True
 
     mcp_deployment_id: str | None = None
     external_mcp_url: str | None = None
+
+    # Deployment id for the well_event classifier (serverless). Read from
+    # DEPLOYMENT_DRILLING_CLASSIFIER. One deployment scores all four wells.
+    deployment_drilling_classifier: str | None = None
+
+    # Where the playhead step and acknowledgements persist. Read from
+    # DRILLING_STATE_PATH. Optional; defaults to a project-local file so two builds
+    # on one machine do not share a playhead. See agent.playhead.
+    drilling_state_path: str | None = None
     local_dev_port: int = Field(
         default=8842, validation_alias="AGENT_PORT", ge=1, le=65535
     )
