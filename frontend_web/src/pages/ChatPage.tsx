@@ -144,18 +144,18 @@ export function ChatImplementation({ chatId }: { chatId: string }) {
 
       {/* Leaflet renders nothing in a zero-height parent, so the map keeps an
           explicit height. */}
-      <div className="h-[26vh] min-h-[190px] w-full min-w-0 shrink-0 border-b border-border">
+      <div className="h-[20vh] min-h-[140px] w-full min-w-0 shrink-0 border-b border-border">
         <FleetMap />
       </div>
 
-      <div className="h-[11.5rem] w-full min-w-0 shrink-0 border-b border-border">
+      <div className="h-[9.5rem] w-full min-w-0 shrink-0 border-b border-border">
         <FleetTable />
       </div>
 
       {/* Fixed-height row: each child scrolls itself, or the verdict panel grows
           past its box as soon as the council returns three actions and paints
           over the chat beneath. */}
-      <div className="grid h-[11rem] w-full min-w-0 shrink-0 grid-cols-1 border-b border-border md:grid-cols-2">
+      <div className="grid h-[8.5rem] w-full min-w-0 shrink-0 grid-cols-1 border-b border-border md:grid-cols-2">
         <div className="min-h-0 min-w-0 border-b border-border md:border-r md:border-b-0">
           <OpsLogPanel />
         </div>
@@ -166,7 +166,7 @@ export function ChatImplementation({ chatId }: { chatId: string }) {
 
       {/* flex-1 min-h-0 rather than a viewport-unit guess about a window we
           have not seen. */}
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col p-4">
+      <div className="flex min-h-[14rem] w-full min-w-0 flex-1 flex-col p-4">
         <Chat initialMessages={initialMessages}>
           <ScrollArea
             className="mb-5 min-h-0 w-full min-w-0 flex-1"
