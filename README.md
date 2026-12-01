@@ -1,3 +1,4 @@
+new change
 <p align="center">
   <a href="https://github.com/datarobot-community/datarobot-agent-application">
     <img src="./.github/datarobot_logo.avif" width="600px" alt="DataRobot Logo"/>
