@@ -29,7 +29,7 @@ export const WELL_POSITIONS: WellPosition[] = [
 ];
 
 export const MAP_CENTRE: [number, number] = [7.385, -57.08];
-export const MAP_ZOOM = 9;
+export const MAP_ZOOM = 10;
 export const MAP_LABEL = 'Offshore Guyana - illustrative block';
 
 // Colour BY THE STATE WORD, never by pit rate or probability alone. A routine

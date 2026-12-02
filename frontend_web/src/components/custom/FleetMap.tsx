@@ -12,18 +12,29 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { MapContainer, TileLayer, Circle, Popup, Tooltip } from 'react-leaflet';
+import { useEffect } from 'react';
+import { MapContainer, TileLayer, Circle, Popup, Tooltip, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useFleet } from '@/api/fleet/fleet-context';
 import { MAP_CENTRE, MAP_LABEL, MAP_ZOOM, WELL_POSITIONS, styleForState } from '@/api/fleet/wells';
 import type { FleetWell } from '@/api/fleet/types';
 
-// A circle radius in metres that reads well at zoom 9 on this block.
+// A circle radius in metres that reads well at zoom 10 on this block.
 const CIRCLE_RADIUS_M = 2600;
 // The escalation ring and the acknowledged marker sit outside the state circle
 // so the state word keeps the well's colour to itself.
 const RING_RADIUS_M = 3900;
 const ACK_RADIUS_M = 4900;
+
+function InvalidateOnResize() {
+  const map = useMap();
+  useEffect(() => {
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
 
 export function FleetMap() {
   const { fleet, asOf, stale, step } = useFleet();
@@ -48,6 +59,7 @@ export function FleetMap() {
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+        <InvalidateOnResize />
         {WELL_POSITIONS.map(pos => {
           const scored = byWell.get(pos.well);
           const style = styleForState(scored?.state);

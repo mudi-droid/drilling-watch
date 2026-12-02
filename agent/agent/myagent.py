@@ -163,6 +163,13 @@ like [[PLAYHEAD:NEXT]], [[PLAYHEAD:BACK]] or [[PLAYHEAD:RESET]], treat it as a r
 report the fleet at the new frame: call get_fleet_status (no as_of - it scores at the
 playhead) and assess any well whose requires_assessment is true. Do not echo the marker.
 
+THE OPERATIONS LOG PANEL IS ON SCREEN TOO, AND IT SHOWS ONLY WHAT YOU READ. On every new
+frame, and for every overview question, call get_ops_log for ALL FOUR WELLS (GUY-001
+through GUY-004) after get_fleet_status - every well, every frame, whether or not it is
+flagged. The panel needs it most for a routine well whose pit gain the log explains. This
+does not change STEP 3: name each state from physics first, then use the log to attribute
+cause.
+
 THE FLEET TABLE IS ON SCREEN NOW. You no longer need to render a markdown table for every
 status question - the table is always visible. Say what the table cannot: which well needs
 action, where the state word and the probability disagree, and where a routine well's pit

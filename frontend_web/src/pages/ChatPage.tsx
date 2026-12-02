@@ -139,34 +139,41 @@ export function ChatImplementation({ chatId }: { chatId: string }) {
     // the chat's <pre> is thousands of pixels wide, and without it the whole
     // screen widens to fit and every table column but the first leaves the
     // viewport. overflow-x-auto alone does not prevent this.
-    <div className="flex h-svh w-full min-w-0 flex-col">
-      <PlayheadNav />
+    <div className="flex h-svh w-full min-w-0 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(22rem,40%)] lg:grid-rows-[minmax(0,1fr)]">
+      <section
+        aria-label="Fleet dashboard"
+        className="flex min-h-0 min-w-0 shrink-0 flex-col border-b border-border lg:border-r lg:border-b-0"
+      >
+        <PlayheadNav />
 
-      {/* Leaflet renders nothing in a zero-height parent, so the map keeps an
-          explicit height. */}
-      <div className="h-[20vh] min-h-[140px] w-full min-w-0 shrink-0 border-b border-border">
-        <FleetMap />
-      </div>
-
-      <div className="h-[9.5rem] w-full min-w-0 shrink-0 border-b border-border">
-        <FleetTable />
-      </div>
-
-      {/* Fixed-height row: each child scrolls itself, or the verdict panel grows
-          past its box as soon as the council returns three actions and paints
-          over the chat beneath. */}
-      <div className="grid h-[8.5rem] w-full min-w-0 shrink-0 grid-cols-1 border-b border-border md:grid-cols-2">
-        <div className="min-h-0 min-w-0 border-b border-border md:border-r md:border-b-0">
-          <OpsLogPanel />
+        {/* Leaflet renders nothing in a zero-height parent, so the map keeps an
+            explicit height. */}
+        <div className="h-[20vh] min-h-[140px] w-full min-w-0 shrink-0 border-b border-border lg:h-[35%] lg:min-h-[200px]">
+          <FleetMap />
         </div>
-        <div className="min-h-0 min-w-0">
-          <VerdictPanel />
+
+        <div className="h-[9.5rem] w-full min-w-0 shrink-0 border-b border-border lg:h-auto">
+          <FleetTable />
         </div>
-      </div>
+
+        {/* Each child scrolls itself, or the verdict panel grows past its box as
+            soon as the council returns three actions. */}
+        <div className="grid h-[8.5rem] w-full min-w-0 shrink-0 grid-cols-1 md:grid-cols-2 lg:h-auto lg:min-h-[10rem] lg:flex-1 lg:shrink">
+          <div className="min-h-0 min-w-0 border-b border-border md:border-r md:border-b-0">
+            <OpsLogPanel />
+          </div>
+          <div className="min-h-0 min-w-0">
+            <VerdictPanel />
+          </div>
+        </div>
+      </section>
 
       {/* flex-1 min-h-0 rather than a viewport-unit guess about a window we
           have not seen. */}
-      <div className="flex min-h-[14rem] w-full min-w-0 flex-1 flex-col p-4">
+      <section
+        aria-label="Chat"
+        className="flex min-h-[14rem] w-full min-w-0 flex-1 flex-col p-4 lg:min-h-0"
+      >
         <Chat initialMessages={initialMessages}>
           <ScrollArea
             className="mb-5 min-h-0 w-full min-w-0 flex-1"
@@ -202,7 +209,7 @@ export function ChatImplementation({ chatId }: { chatId: string }) {
             runningAgent={isAgentRunning}
           />
         </Chat>
-      </div>
+      </section>
     </div>
   );
 }
