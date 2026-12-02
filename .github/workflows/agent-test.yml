@@ -15,6 +15,12 @@ concurrency:
 defaults:
   run:
     working-directory: agent
+
+# orgoro/coverage posts the coverage report as a PR comment.
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   tests:
     name: "Agent: agent ${{ matrix.python-version }}"
