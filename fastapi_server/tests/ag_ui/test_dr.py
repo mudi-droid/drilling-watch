@@ -455,7 +455,7 @@ class TestPrepareChatCompletionsInput:
         out = dr_agui_agent._prepare_chat_completions_input(inp)
         assert out["messages"] == [{"role": "assistant", "content": "Hi"}]
 
-    def test_assistant_message_tool_calls_object_with_valid_id(
+    def test_assistant_turn_with_only_tool_calls_is_dropped(
         self, dr_agui_agent: DataRobotAGUIAgent
     ) -> None:
         fn = SimpleNamespace(name="my_tool", arguments='{"x":1}')
@@ -463,39 +463,18 @@ class TestPrepareChatCompletionsInput:
         msg = SimpleNamespace(role="assistant", content="", tool_calls=[tc])
         inp = self._input([msg])
         out = dr_agui_agent._prepare_chat_completions_input(inp)
-        assert out["messages"] == [
-            {
-                "role": "assistant",
-                "content": "",
-                "tool_calls": [
-                    {
-                        "id": "id-123",
-                        "type": "function",
-                        "function": {"name": "my_tool", "arguments": '{"x":1}'},
-                    }
-                ],
-            }
-        ]
+        assert out["messages"] == []
 
-    def test_assistant_tool_call_id_missing_raises(
+    def test_assistant_tool_calls_not_forwarded_when_content_present(
         self, dr_agui_agent: DataRobotAGUIAgent
     ) -> None:
-        tc = {"function": {"name": "f", "arguments": ""}}
-        msg = SimpleNamespace(role="assistant", content="", tool_calls=[tc])
+        tc = {"id": "tc-1", "function": {"name": "f", "arguments": ""}}
+        msg = SimpleNamespace(role="assistant", content="Checking", tool_calls=[tc])
         inp = self._input([msg])
-        with pytest.raises(ValueError, match="non-empty id"):
-            dr_agui_agent._prepare_chat_completions_input(inp)
+        out = dr_agui_agent._prepare_chat_completions_input(inp)
+        assert out["messages"] == [{"role": "assistant", "content": "Checking"}]
 
-    def test_assistant_tool_call_id_empty_string_raises(
-        self, dr_agui_agent: DataRobotAGUIAgent
-    ) -> None:
-        tc = {"id": "", "function": {"name": "f", "arguments": ""}}
-        msg = SimpleNamespace(role="assistant", content="", tool_calls=[tc])
-        inp = self._input([msg])
-        with pytest.raises(ValueError, match="non-empty id"):
-            dr_agui_agent._prepare_chat_completions_input(inp)
-
-    def test_tool_message_with_tool_call_id(
+    def test_tool_message_carried_as_assistant(
         self, dr_agui_agent: DataRobotAGUIAgent
     ) -> None:
         msg = SimpleNamespace(
@@ -504,8 +483,28 @@ class TestPrepareChatCompletionsInput:
         inp = self._input([msg])
         out = dr_agui_agent._prepare_chat_completions_input(inp)
         assert out["messages"] == [
-            {"role": "tool", "content": "result", "tool_call_id": "call_abc"}
+            {"role": "assistant", "content": "[tool returned] result"}
         ]
+
+    def test_tool_message_uses_tool_name_when_present(
+        self, dr_agui_agent: DataRobotAGUIAgent
+    ) -> None:
+        msg = SimpleNamespace(
+            role="tool", content="42", name="get_reading", tool_call_id="c1"
+        )
+        inp = self._input([msg])
+        out = dr_agui_agent._prepare_chat_completions_input(inp)
+        assert out["messages"] == [
+            {"role": "assistant", "content": "[get_reading returned] 42"}
+        ]
+
+    def test_empty_tool_message_is_dropped(
+        self, dr_agui_agent: DataRobotAGUIAgent
+    ) -> None:
+        msg = SimpleNamespace(role="tool", content="", tool_call_id="c1")
+        inp = self._input([msg])
+        out = dr_agui_agent._prepare_chat_completions_input(inp)
+        assert out["messages"] == []
 
     def test_multi_turn_user_assistant_tool(
         self, dr_agui_agent: DataRobotAGUIAgent
@@ -518,18 +517,9 @@ class TestPrepareChatCompletionsInput:
         )
         inp = self._input([user_msg, asst_msg, tool_msg])
         out = dr_agui_agent._prepare_chat_completions_input(inp)
-        assert len(out["messages"]) == 3
-        assert out["messages"][0] == {"role": "user", "content": "Hi"}
-        assert out["messages"][1]["role"] == "assistant"
-        assert out["messages"][1]["tool_calls"] == [
-            {
-                "id": "tc-1",
-                "type": "function",
-                "function": {"name": "n", "arguments": "{}"},
-            }
+        # Only roles the agent endpoint accepts: the tool_calls-only assistant
+        # turn is dropped and the tool result becomes an assistant message.
+        assert out["messages"] == [
+            {"role": "user", "content": "Hi"},
+            {"role": "assistant", "content": "[tool returned] done"},
         ]
-        assert out["messages"][2] == {
-            "role": "tool",
-            "content": "done",
-            "tool_call_id": "tc-1",
-        }

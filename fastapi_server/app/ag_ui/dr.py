@@ -259,7 +259,7 @@ class DataRobotAGUIAgent(AGUIAgent):
         interface shows, and the spans in the tracing viewer, come from the event
         stream and are unaffected.
         """
-        messages = []
+        messages: list[dict[str, Any]] = []
         for input_message in input.messages:
             if input_message.role == "tool":
                 if input_message.content:

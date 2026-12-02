@@ -77,6 +77,7 @@ async def test_returns_output(
 
 
 def test_create_storage_dr_agent_uses_dr_agent(config: Config) -> None:
+    config = config.model_copy(update={"enable_dragent_server": False})
     agent = create_storage_dr_agent(
         name="test",
         chat_repo=MagicMock(),
