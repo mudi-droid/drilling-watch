@@ -1,12 +1,10 @@
 ---
 # https://taskfile.dev
 version: '3'
-
 env:
   # Opt out of NeMo Agent Toolkit anonymous CLI telemetry and skip its interactive
   # [Y/n] consent prompt, which otherwise blocks non-interactive `nat dragent` runs.
-  NAT_TELEMETRY_ENABLED: "false"
-
+  NAT_TELEMETRY_ENABLED: 'false'
 vars:
   # Cross-platform environment cleaning - uses 'env -u' on Unix systems, falls back to empty string on Windows
   UV_CMD:
@@ -62,10 +60,10 @@ tasks:
     cmds:
       - task: req
       - echo "Linting the codebase"
-      - "{{.UV_CMD}} run ruff check . --fix"
-      - "{{.UV_CMD}} run ruff format ."
-      - "{{.UV_CMD}} run mypy --pretty ."
-      - "{{.UV_CMD}} run yamlfix *.yaml *.yml agent tests"
+      - '{{.UV_CMD}} run ruff check . --fix'
+      - '{{.UV_CMD}} run ruff format .'
+      - '{{.UV_CMD}} run mypy --pretty .'
+      - '{{.UV_CMD}} run yamlfix *.yaml *.yml agent tests'
     silent: true
   lint-check:
     desc: 🧹 Check whether the codebase is linted
@@ -81,11 +79,9 @@ tasks:
     desc: 🧪 Run tests
     cmds: [echo "Running pytest on tests", '{{.UV_CMD}} run pytest -vv ./tests/']
     silent: true
-
   eval:
-    desc: "📊 Run NAT batch evaluation (pass eval config path as CLI_ARGS)"
-    deps:
-      - auth-check
+    desc: 📊 Run NAT batch evaluation (pass eval config path as CLI_ARGS)
+    deps: [auth-check]
     cmds:
       - |
         set -- {{.CLI_ARGS}}
@@ -95,7 +91,6 @@ tasks:
         echo "Running nat eval with config $1"
         {{.UV_CMD}} run nat eval --config_file "$1"
     silent: true
-
   test-coverage:
     # Hidden to avoid showing in task list, run `task --list-all` to see it
     # desc: 🧪 Run tests with coverage
@@ -105,8 +100,7 @@ tasks:
     silent: true
   cli:
     desc: 🖥️ Run the CLI with provided arguments
-    deps:
-      - auth-check
+    deps: [auth-check]
     cmds:
       - echo "Running CLI {{.CLI_ARGS}}"
       - |
@@ -141,7 +135,6 @@ tasks:
       - |
         echo "Stopping development server"
         pkill -f 'nat dragent serve' 2>/dev/null || echo "No development server process found"
-
   create-docker-context:
     desc: 🐳 Create the template for a local docker_context image
     vars:
@@ -173,8 +166,7 @@ tasks:
       - echo "Docker context created inside agent/docker_context"
   build-docker-image:
     # desc: 🐳 Build the Docker image
-    deps:
-      - install
+    deps: [install]
     cmds:
       - echo "Building Docker image"
       - cp pyproject.toml docker_context/pyproject.toml

@@ -1,0 +1,214 @@
+# Copyright 2026 DataRobot, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""The playhead: a cursor into the replayed hour, advanced explicitly rather than
+by wall-clock time so every participant sees the identical progression from their
+own first message.
+
+    step     counter persisted on disk, starts at 0
+    playhead 24 + step * 40, clamped to the last row of the data
+    as_of    the timestamp of row ``playhead`` for a well
+
+ONE COUNTER PER APP INSTANCE. It is persisted to a file INSIDE the project (not
+keyed on the AG-UI thread_id, which the frontend mints fresh on every request, and
+not on a shared path like /tmp where two builds would drive the same playhead).
+Acknowledgements live alongside the step in the same file, cleared by reset.
+"""
+
+import contextlib
+import fcntl
+import json
+import os
+import tempfile
+from pathlib import Path
+from typing import Iterator, TypedDict
+
+from agent.data_access import row_timestamp_at, telemetry_length
+from agent.physics import WELL_IDS
+
+# The model needs 24 rows of history, so the earliest scorable row is index 24.
+PLAYHEAD_BASE_ROW: int = 24
+# ~3 minutes of rig time. At 40 the first kick arrives on message 3 and the mud
+# transfer on message 8; at 12 the transfer lands 25 messages deep and nobody
+# sees it. Not negotiable.
+STEP_ROWS: int = 40
+
+# Intent sentinels. Each control sends an ordinary agent turn carrying exactly one
+# of these; the move node fires for that turn only and distinguishes turn kinds by
+# the sentinel, never by counting messages.
+SENTINEL_NEXT: str = "[[PLAYHEAD:NEXT]]"
+SENTINEL_BACK: str = "[[PLAYHEAD:BACK]]"
+SENTINEL_RESET: str = "[[PLAYHEAD:RESET]]"
+
+
+def _last_step() -> int:
+    """The highest reachable step: the last row the playhead formula can land on.
+
+    720 rows per well, base 24, step 40 -> steps 0..17 (17 is the last that does
+    not clamp). Derived from the data so it never drifts from the CSV.
+    """
+    last_row = telemetry_length(WELL_IDS[0]) - 1
+    # Largest step whose playhead does not exceed the last row.
+    return max(0, (last_row - PLAYHEAD_BASE_ROW) // STEP_ROWS)
+
+
+LAST_STEP: int = _last_step()
+
+
+def playhead_row(step: int) -> int:
+    """Row index for a step, clamped to the end of the data."""
+    last_row = telemetry_length(WELL_IDS[0]) - 1
+    return min(PLAYHEAD_BASE_ROW + step * STEP_ROWS, last_row)
+
+
+def as_of_for_step(well: str, step: int) -> str:
+    """The timestamp of row ``playhead`` for a well. Stateless: the same step
+    always resolves to the same window and the same scores.
+    """
+    return row_timestamp_at(well, playhead_row(step))
+
+
+class PlayheadState(TypedDict):
+    step: int
+    acknowledged: dict[str, bool]
+
+
+def _state_path() -> Path:
+    """Where the playhead and acknowledgements persist. Derived from the project so
+    two builds on one machine do not share a playhead. Overridable with
+    DRILLING_STATE_PATH; defaults to ``.drilling_state.json`` inside the package.
+    """
+    override = os.environ.get("DRILLING_STATE_PATH")
+    if override:
+        return Path(override)
+    return Path(__file__).parent / ".drilling_state.json"
+
+
+def _lock_path() -> Path:
+    """Sibling lock file for the state file. A dedicated file (not the state file
+    itself) so the lock survives the atomic os.replace that swaps the state file.
+    """
+    return _state_path().with_suffix(".lock")
+
+
+@contextlib.contextmanager
+def _file_lock() -> Iterator[None]:
+    """Exclusive lock held ACROSS PROCESSES for the whole read-modify-write.
+
+    The deployed agent runs multiple gunicorn workers (and possibly replicas)
+    against one filesystem, so a threading.Lock guards only one process and two
+    workers can still interleave - reading the same step and both writing step+1,
+    which is exactly how Next skips (4 -> 6) or stalls. fcntl.flock serialises the
+    mutation across every worker sharing the file.
+    """
+    path = _lock_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "w")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        handle.close()
+
+
+def _default_state() -> PlayheadState:
+    return {"step": 0, "acknowledged": {well: False for well in WELL_IDS}}
+
+
+def _read() -> PlayheadState:
+    path = _state_path()
+    try:
+        raw = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return _default_state()
+    step = raw.get("step", 0)
+    if not isinstance(step, int) or step < 0:
+        step = 0
+    step = min(step, LAST_STEP)
+    ack_raw = raw.get("acknowledged", {})
+    acknowledged = {
+        well: bool(ack_raw.get(well, False)) if isinstance(ack_raw, dict) else False
+        for well in WELL_IDS
+    }
+    return {"step": step, "acknowledged": acknowledged}
+
+
+def _write(state: PlayheadState) -> None:
+    """Atomic write: a concurrent reader never sees a half-written file. Write to a
+    temp file in the same directory, then os.replace (atomic on POSIX).
+    """
+    path = _state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as handle:
+            json.dump(state, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+
+
+def current_step() -> int:
+    with _file_lock():
+        return _read()["step"]
+
+
+def acknowledgements() -> dict[str, bool]:
+    with _file_lock():
+        return dict(_read()["acknowledged"])
+
+
+def is_acknowledged(well: str) -> bool:
+    with _file_lock():
+        return _read()["acknowledged"].get(well, False)
+
+
+def step_forward() -> int:
+    """Advance one step, clamped at the last step."""
+    with _file_lock():
+        state = _read()
+        state["step"] = min(state["step"] + 1, LAST_STEP)
+        _write(state)
+        return state["step"]
+
+
+def step_back() -> int:
+    """Back one step, clamped at 0."""
+    with _file_lock():
+        state = _read()
+        state["step"] = max(state["step"] - 1, 0)
+        _write(state)
+        return state["step"]
+
+
+def reset() -> int:
+    """Step 0, and clear acknowledgements."""
+    with _file_lock():
+        _write(_default_state())
+        return 0
+
+
+def acknowledge(well: str) -> bool:
+    """Record that the operator has seen the verdict on a well. The flag is the
+    state of record; the agent never sets it on the operator's behalf.
+    """
+    with _file_lock():
+        state = _read()
+        state["acknowledged"][well] = True
+        _write(state)
+        return True

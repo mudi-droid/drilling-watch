@@ -81,6 +81,11 @@ class Config(DataRobotAppFrameworkBaseSettings):
     # The number of characters to stream before persisting
     minimal_chunks_to_persist: int = 5000
 
+    # TRUE by default. The agent is a dragent FastAPI server (agent/workflow.yaml:
+    # _type: dragent_fastapi). With this false the backend talks to it over the
+    # legacy chat-completions path in app/ag_ui/dr.py, which emits TOOL_CALL_CHUNK
+    # and never a tool RESULT - so every panel fed from tool results (fleet map,
+    # telemetry table, operations log, verdict) stays empty and nothing is logged.
     enable_dragent_server: bool = True
 
     application_id: str | None = None

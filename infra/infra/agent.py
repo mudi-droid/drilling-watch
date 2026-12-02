@@ -524,6 +524,24 @@ if private_jwk:
     )
     pulumi.info("Configured with IDP_AGENT_PRIVATE_KEY_JWK credential")
 
+# The drilling classifier the agent scores against. This MUST go into
+# agent_runtime_parameter_values, which is what builds the custom model and its
+# generated model-metadata.yaml. The copy further down appends to
+# agent_agent_runtime_parameters, which is only read by the app and by tests -
+# putting it there alone ships an agent whose classifier is unset, and the agent
+# then correctly refuses to score rather than inventing a verdict.
+DRILLING_CLASSIFIER_PARAM: Final[str] = "DEPLOYMENT_DRILLING_CLASSIFIER"
+if drilling_classifier := os.environ.get(DRILLING_CLASSIFIER_PARAM):
+    agent_runtime_parameter_values.append(
+        pulumi_datarobot.CustomModelRuntimeParameterValueArgs(
+            key=DRILLING_CLASSIFIER_PARAM,
+            type="string",
+            value=drilling_classifier,
+        ),
+    )
+    pulumi.info(f"Configured with {DRILLING_CLASSIFIER_PARAM}: {drilling_classifier}")
+
+
 agent_custom_model_files = get_custom_model_files(
     custom_model_folder=str(agent_application_path),
     runtime_parameter_values=agent_runtime_parameter_values,
@@ -705,9 +723,9 @@ if _is_a2a_server_enabled:
         ),
     )
 
-# The classifier carries a default in model-metadata.yaml so a clone deploys
-# without configuration. Pass .env through when set, so anyone scoring against
-# their own deployment overrides the shared one.
+# Also expose the classifier to the application tier. model-metadata.yaml is
+# GENERATED from agent_runtime_parameter_values at bundle time, so it carries no
+# hand-written default - the block above is what reaches the deployed agent.
 if _drilling_classifier := os.environ.get("DEPLOYMENT_DRILLING_CLASSIFIER"):
     agent_agent_runtime_parameters.append(
         pulumi_datarobot.CustomModelRuntimeParameterValueArgs(

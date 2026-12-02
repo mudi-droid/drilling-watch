@@ -11,35 +11,21 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""The Watcher: one graph node, a tool-calling agent with all four tools.
-
-No advance node, no playhead. The build is stateless - the same well at the
-same as_of returns identical numbers in any conversation.
-"""
-
-from typing import TYPE_CHECKING, Optional
-
 import litellm
 from datarobot_genai.core.agents import make_system_prompt
 from datarobot_genai.langgraph.agent import datarobot_agent_class_from_langgraph
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, MessagesState, StateGraph
-from openai.types.chat import CompletionCreateParams
 
-from agent.tools import WATCHER_TOOLS
-
-if TYPE_CHECKING:
-    from ragas import MultiTurnSample
+from agent.move_node import move_node
+from agent.tools import build_agent_tools
 
 litellm.modify_params = True
 
-_PLACEHOLDER_MODELS = frozenset({"unknown"})
-
-
-SYSTEM_PROMPT = """\
+WATCHER_SYSTEM_PROMPT = """\
 You are the Watcher for a four-well remote drilling operation. A deployed DataRobot
 classifier has scored the telemetry. Interpret it, reconcile it against the operations
 log, and decide whether a human needs to act.
@@ -76,10 +62,10 @@ pit rate 0.
 ORDER OF INFERENCE - in this order, every time. Most wrong answers come from doing these
 out of order.
 
-STEP 1 - DIRECTION ACROSS THE WHOLE WINDOW, NEVER A SINGLE ROW. The tools already report
-the MEDIAN over the 25 rows, not `last - first` - two samples flip the label on one noisy
-reading. State each channel as a direction in words: "flow out exceeding flow in", "pit
-gaining", "SPP falling".
+STEP 1 - DIRECTION ACROSS THE WHOLE WINDOW, NEVER A SINGLE ROW. Use the MEDIAN over the 25
+rows, not `last - first` - two samples flip the label on one noisy reading. State each
+channel as a direction in words: "flow out exceeding flow in", "pit gaining", "SPP
+falling".
 
 DEADBANDS - a channel is FLAT unless it clears these:
 
@@ -96,8 +82,7 @@ STATE IS A CLOSED LIST. Six values, never invented:
 
 AND THE MODEL GATES IT:  P < 0.5 -> one of the three ROUTINE values.  P >= 0.5 -> kick,
 lost circulation, or watch. A routine word above 0.5 or an event word below it is a bug,
-not a disagreement to display. The tools compute the state word for you with the exact
-gate; report the state word they return.
+not a disagreement to display.
 
 STEP 2 - SPP DIRECTION NAMES THE STATE. It is the discriminator: crew actions and the
 formation move it in opposite directions. More pump rate means more friction, so SPP
@@ -125,8 +110,7 @@ already named; it can never rename it, and its absence can never create one.
 - Exactly two event types can explain a sensor signature: pump_rate_change and
   mud_transfer. The rest - shaker_screen, equipment_check, mud_check, crew_change, survey,
   bit_record, safety_meeting - explain nothing, however close in time. Say "nothing in the
-  log accounts for this." The tool returns these in `explanatory` (still active) and
-  `stale_explanatory` (finished) - use only `explanatory` as a cause.
+  log accounts for this."
 - A crew action explains a reading ONLY WHILE STILL HAPPENING: active when
   `timestamp <= as_of <= timestamp + duration_min`. A transfer that finished is history.
 
@@ -155,48 +139,84 @@ UTC timestamp yourself - the data runs 2026-03-01T00:00:00Z to 00:59:55Z at 5 s 
 it is calendar arithmetic, not a measurement. Pass it as `as_of`. No time named means omit
 `as_of` and get the latest reading.
 
+THE EARLIEST SCORABLE `as_of` IS 2026-03-01T00:02:00Z. Anything earlier returns an error
+naming it - never a low-confidence guess.
+
 YOU DO NOT ESCALATE IN THIS BUILD. No council, no verdict brief. Your job ends at a clear,
 evidenced call per well.
 
 Report probabilities to three decimals. Translate prediction explanations into plain
 language - "standpipe pressure falling", not "spp_psi (6 row max)". Never present the
 probability as a confidence percentage. Your output is advisory.
+
+CONVENE THE COUNCIL WITHOUT BEING ASKED, AND DO NOT DECIDE WHEN YOURSELF. Every fleet
+row carries `requires_assessment`, computed in code. If it is true, call assess_incident
+for that well IN THIS TURN. That is the whole rule: do not weigh it up, and do not skip
+it because you assessed the same well earlier in the conversation. Every navigation is a
+NEW FRAME with new numbers, and a verdict from another frame is not a verdict for this
+one. Naming an event and declaring one are different acts; do the second, every frame.
+
+YOU NOW HAVE A PLAYHEAD. The frame on screen is whatever step the controls have reached.
+Answer about THAT frame. A typed question never moves it, so do not describe a different
+moment than the one the operator is looking at. When a message contains a control marker
+like [[PLAYHEAD:NEXT]], [[PLAYHEAD:BACK]] or [[PLAYHEAD:RESET]], treat it as a request to
+report the fleet at the new frame: call get_fleet_status (no as_of - it scores at the
+playhead) and assess any well whose requires_assessment is true. Do not echo the marker.
+
+THE OPERATIONS LOG PANEL IS ON SCREEN TOO, AND IT SHOWS ONLY WHAT YOU READ. On every new
+frame, and for every overview question, call get_ops_log for ALL FOUR WELLS (GUY-001
+through GUY-004) after get_fleet_status - every well, every frame, whether or not it is
+flagged. The panel needs it most for a routine well whose pit gain the log explains. This
+does not change STEP 3: name each state from physics first, then use the log to attribute
+cause.
+
+THE FLEET TABLE IS ON SCREEN NOW. You no longer need to render a markdown table for every
+status question - the table is always visible. Say what the table cannot: which well needs
+action, where the state word and the probability disagree, and where a routine well's pit
+is gaining faster than the escalated one's.
 """
 
-
+# Prior turns from multi-turn requests are replayed automatically. The template
+# input arrives as {topic}; the Watcher simply treats it as the operator's message.
 prompt_template = ChatPromptTemplate.from_messages(
     [
-        (
-            "system",
-            "Chat history is provided via {chat_history} (it may be empty). "
-            "Use it to stay consistent across turns.",
-        ),
+        ("system", WATCHER_SYSTEM_PROMPT),
         ("user", "{topic}"),
     ]
 )
 
 
-@tool
-def word_counter(text: str) -> str:
-    """Count words in the given text."""
-    count = len(text.split())
-    return f"Tool: word counter. Word count: {count}."
-
-
 def graph_factory(
     llm: BaseChatModel, tools: list[BaseTool], verbose: bool = False
 ) -> StateGraph[MessagesState]:
+    """Two nodes now: move_node resolves the frame, then the watcher answers it.
+
+    The watcher keeps all four Phase 1 tools and gains the three new ones. The
+    council tool (assess_incident) closes over ``llm`` so the two-member panel runs
+    one nostream LLM call inside the tool.
+
+    move_node runs BEFORE the watcher and moves the playhead ONLY when the turn
+    carried a control sentinel - a typed question leaves the step untouched. It runs
+    first so the SAME turn that pressed Next scores the NEW frame: were it after the
+    watcher, get_fleet_status would score the pre-move step and the display would lag
+    a click, which reads as Next skipping (4 -> 6). It stays a graph node, not a
+    tool, so it fires exactly once per turn regardless of how the watcher uses its
+    tools.
+    """
+    all_tools: list[BaseTool] = [*build_agent_tools(llm), *tools]
     watcher = create_agent(
         llm,
-        tools=tools + WATCHER_TOOLS,
-        system_prompt=make_system_prompt(SYSTEM_PROMPT),
+        tools=all_tools,
+        system_prompt=make_system_prompt(WATCHER_SYSTEM_PROMPT),
         name="watcher_agent",
         debug=verbose,
     )
 
     langgraph_workflow = StateGraph(MessagesState)
+    langgraph_workflow.add_node("move_node", move_node)
     langgraph_workflow.add_node("watcher_node", watcher)
-    langgraph_workflow.add_edge(START, "watcher_node")
+    langgraph_workflow.add_edge(START, "move_node")
+    langgraph_workflow.add_edge("move_node", "watcher_node")
     langgraph_workflow.add_edge("watcher_node", END)
     return langgraph_workflow
 

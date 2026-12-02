@@ -127,12 +127,12 @@ async def run_async_migrations() -> None:
     # getting DB file from persistent storage if applicable
     fs = _get_persistence_fs(connectable)
     _prepare_folder(connectable)  # create a folder for DB file
-    db_path = connectable.url.database
+    db_path = cast(str, connectable.url.database)
     checksum: bytes | None = None
 
     if fs and fs.exists(db_path):
         fs.get(db_path, db_path)
-        checksum = calculate_checksum(cast(str, db_path))
+        checksum = calculate_checksum(db_path)
 
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
@@ -140,7 +140,7 @@ async def run_async_migrations() -> None:
     await connectable.dispose()
 
     if fs:
-        new_checksum = calculate_checksum(cast(str, db_path))
+        new_checksum = calculate_checksum(db_path)
         if new_checksum != checksum:
             fs.put(db_path, db_path)
 

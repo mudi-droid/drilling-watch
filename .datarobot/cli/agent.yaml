@@ -20,4 +20,6 @@ root:
     type: string
     default: "6a9ddea4524c01e5796e201f"
     optional: true
-    help: "Deployment id for the well_event drilling classifier. The workshop shares one deployment; keep the default unless you trained your own."
+    help: |
+      Deployment id for the well_event drilling classifier. The workshop
+      shares one deployment; keep the default unless you trained your own.

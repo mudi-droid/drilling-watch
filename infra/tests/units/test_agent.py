@@ -48,7 +48,7 @@ def pulumi_mocks(monkeypatch, tmp_path):
     # interface required for this module.
     mock_llm_module = MagicMock()
     mock_llm_module.custom_model_runtime_parameters = []
-    monkeypatch.setitem(sys.modules, "infra.", mock_llm_module)
+    monkeypatch.setitem(sys.modules, "infra.llm", mock_llm_module)
     # Stub infra.mcp_server so generic tests stay MCP-agnostic; importing the real module
     # runs its module-level Pulumi resource registration and breaks them.
     mock_mcp_module = MagicMock()

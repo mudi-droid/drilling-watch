@@ -187,3 +187,7 @@ Pulumi.*.yaml
 
 # Rendered jinja template for runtime parameters
 model-metadata.yaml
+
+# Playhead runtime state - per-instance, never committed
+.drilling_state.json
+.drilling_state.lock
