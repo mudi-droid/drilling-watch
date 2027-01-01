@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased Changes
+- Drilling Watch: replaced the single dashboard with two screens that share one chat
+  - Wells: a strip chart of one well's last 15 minutes (flow in and out, standpipe pressure, pit volume, gas) with the operations log drawn on it, and a tab for each well
+  - Map: where the wells are, each with its state and decision
+  - Approve buttons for shut-in, flow check or no action, pinned above the question box; the agent records each decision and refuses one made for an earlier step
+  - The council's verdict is now a card in the chat
+  - Added `GET /api/v1/readings`, and removed Leaflet
 
 ## 11.9.2
 - Upgraded `agent` component from 11.9.0 to 11.9.2

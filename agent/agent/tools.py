@@ -46,7 +46,9 @@ from agent.playhead import (
     current_step,
     is_acknowledged,
     playhead_row,
+    record_incidents,
     reset,
+    standing_decision,
 )
 from agent.scoring import score, score_with_explanations
 
@@ -89,7 +91,8 @@ def get_fleet_status(as_of: str | None = None) -> dict[str, Any]:
     OMIT it to score the frame the playhead is on - that is the normal case. Returns
     a fleet list, one entry per well, each carrying the probability, well_event,
     incident, state word, the key channels, the static map position, and the Phase 2
-    fields: step, playhead, acknowledged, and requires_assessment (computed in code).
+    fields: step, playhead, acknowledged, requires_assessment, and decision, which is
+    what the operator chose for that well or null (all computed in code).
     """
     # No explicit as_of means "the frame on screen": resolve it from the playhead
     # step rather than the latest row. An explicit as_of still overrides for the
@@ -125,6 +128,16 @@ def get_fleet_status(as_of: str | None = None) -> dict[str, Any]:
                 "longitude": longitude,
             }
         )
+    # Only the frame on screen counts toward a standing decision; a question about
+    # another moment must not rewrite what was seen at this one.
+    if as_of is None:
+        record_incidents(step, {entry["well"]: entry["incident"] for entry in fleet})
+    for entry in fleet:
+        decision = standing_decision(entry["well"], step) if as_of is None else None
+        entry["decision"] = decision and {
+            **decision,
+            "as_of": as_of_for_step(entry["well"], decision["step"]),
+        }
     return {"fleet": fleet}
 
 

@@ -3,7 +3,7 @@ import Pages from '@/pages';
 
 export function App() {
   return (
-    <SidebarProvider>
+    <SidebarProvider defaultOpen={false}>
       <Pages />
     </SidebarProvider>
   );

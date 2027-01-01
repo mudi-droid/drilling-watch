@@ -28,42 +28,7 @@ export const WELL_POSITIONS: WellPosition[] = [
   { well: 'GUY-004', latitude: 7.29, longitude: -57.19 },
 ];
 
-export const MAP_CENTRE: [number, number] = [7.385, -57.08];
-export const MAP_ZOOM = 10;
-export const MAP_LABEL = 'Offshore Guyana - illustrative block';
+export const MAP_LABEL = 'Illustrative positions';
 
-// Colour BY THE STATE WORD, never by pit rate or probability alone. A routine
-// mud transfer must read routine even when its pit gains faster than a kick.
-// Each colour is a fixed hue that reads in both light and dark themes.
-export interface StateStyle {
-  fill: string;
-  stroke: string;
-  label: string;
-}
-
-const NOT_SCORED: StateStyle = {
-  // Neutral grey for the "not yet scored" first paint.
-  fill: '#9ca3af',
-  stroke: '#6b7280',
-  label: 'not scored',
-};
-
-const STATE_STYLES: Record<string, StateStyle> = {
-  // Formation events - alarm palette.
-  kick: { fill: '#ef4444', stroke: '#b91c1c', label: 'kick' },
-  'lost circulation': { fill: '#f97316', stroke: '#c2410c', label: 'lost circulation' },
-  watch: { fill: '#eab308', stroke: '#a16207', label: 'watch' },
-  // Routine - calm palette.
-  quiet: { fill: '#22c55e', stroke: '#15803d', label: 'quiet' },
-  'rate change': { fill: '#3b82f6', stroke: '#1d4ed8', label: 'rate change' },
-  'mud transfer': { fill: '#06b6d4', stroke: '#0e7490', label: 'mud transfer' },
-};
-
-export function styleForState(state: string | null | undefined): StateStyle {
-  if (!state) {
-    return NOT_SCORED;
-  }
-  return STATE_STYLES[state] ?? NOT_SCORED;
-}
-
-export { NOT_SCORED };
+// The pressure a well runs at with nothing wrong. SPP_BASELINE_PSI in agent/agent/physics.py.
+export const SPP_BASELINE_PSI = 3025;

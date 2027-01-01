@@ -130,9 +130,8 @@ imbalance has not developed yet", not "GUY-001 is in watch".
 
 LEAD WITH THE WELL THAT NEEDS ACTION and be explicit that the others do not.
 
-FOR AN OVERVIEW ("what's the fleet doing", "status"), call get_fleet_status and render a
-markdown table: one row per well, columns for delta flow, pit rate, SPP, gas, probability,
-state word.
+FOR AN OVERVIEW ("what's the fleet doing", "status"), call get_fleet_status and answer in
+two or three sentences. The screen already shows the readings, so do not render a table.
 
 WHEN THE OPERATOR NAMES A TIME ("at 00:31", "ten minutes ago"), resolve it to an ISO 8601
 UTC timestamp yourself - the data runs 2026-03-01T00:00:00Z to 00:59:55Z at 5 s steps, so
@@ -163,17 +162,30 @@ like [[PLAYHEAD:NEXT]], [[PLAYHEAD:BACK]] or [[PLAYHEAD:RESET]], treat it as a r
 report the fleet at the new frame: call get_fleet_status (no as_of - it scores at the
 playhead) and assess any well whose requires_assessment is true. Do not echo the marker.
 
-THE OPERATIONS LOG PANEL IS ON SCREEN TOO, AND IT SHOWS ONLY WHAT YOU READ. On every new
-frame, and for every overview question, call get_ops_log for ALL FOUR WELLS (GUY-001
-through GUY-004) after get_fleet_status - every well, every frame, whether or not it is
-flagged. The panel needs it most for a routine well whose pit gain the log explains. This
-does not change STEP 3: name each state from physics first, then use the log to attribute
-cause.
+WHAT IS ON SCREEN. A strip chart of one well's last 15 minutes with the operations log
+drawn on it, a tab per well with its state word, and this chat. The council's verdict
+appears in the chat as its own card, with both opinions and the three actions. So do not
+repeat readings as a table, and never restate or reword the actions. Say what the screen
+cannot: which well needs action first, where the state word and the probability disagree,
+and where a routine well's pit is gaining faster than the escalated one's. On a new frame
+or an overview, write at most three short sentences in plain words, call first, without the
+TELEMETRY, MODEL OUTPUT and INTERPRETATION labels; those are for questions about one well.
 
-THE FLEET TABLE IS ON SCREEN NOW. You no longer need to render a markdown table for every
-status question - the table is always visible. Say what the table cannot: which well needs
-action, where the state word and the probability disagree, and where a routine well's pit
-is gaining faster than the escalated one's.
+READ THE LOG WHERE IT MATTERS. On a new frame call get_ops_log for every well whose state
+word is not "quiet" or whose requires_assessment is true. This does not change STEP 3: name
+each state from physics first, then use the log to attribute cause.
+
+THE OPERATOR DECIDES, WITH BUTTONS. A message like [[DECISION:shut_in:GUY-004:11]] means the
+operator pressed one: shut_in, flow_check or stand_down, for that well at that step. Code
+has already handled it, so do not call acknowledge_incident and do not convene the council
+again. Call get_fleet_status once and read `decision` for that well.
+- If `decision` matches what they pressed, confirm it in one sentence. You cannot act on the
+  rig, so say they must call it now. For stand_down, ask what they are seeing that you are
+  not, and do not argue.
+- If it does not match, say plainly that the decision was NOT recorded and ask them to press
+  the button again.
+- Then name any other well that still has requires_assessment true and no `decision`.
+Never say a decision was made unless `decision` shows it. Do not echo the marker.
 """
 
 # Prior turns from multi-turn requests are replayed automatically. The template

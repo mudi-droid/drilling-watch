@@ -22,26 +22,22 @@ import {
   type PropsWithChildren,
 } from 'react';
 import type { AgentSubscriber } from '@/components/block/chat/types';
+import { mostUrgent } from '@/api/fleet/decisions';
+import { WELL_POSITIONS } from '@/api/fleet/wells';
 import type {
   AssessIncidentResult,
   FleetStatusResult,
   FleetWell,
-  OpsLogEntry,
-  OpsLogResult,
-  ScopedOpsLogEntry,
   Verdict,
 } from '@/api/fleet/types';
 
 const FLEET_TOOL_NAME = 'get_fleet_status';
 const COUNCIL_TOOL_NAME = 'assess_incident';
-const OPS_LOG_TOOL_NAME = 'get_ops_log';
 const RESET_TOOL_NAME = 'reset_fleet';
 
 interface FleetContextValue {
   // Newest get_fleet_status result, or null before any call.
   fleet: FleetWell[] | null;
-  // The fleet as it was one step ago, for highlighting cells that changed.
-  previousFleet: FleetWell[] | null;
   // The step every panel on screen is scoped to. null before the first read.
   step: number | null;
   // The as_of the fleet was scored at.
@@ -51,8 +47,9 @@ interface FleetContextValue {
   // Verdicts for THIS step only, keyed by well. A verdict from another frame is
   // not a verdict for this one.
   verdicts: Record<string, Verdict>;
-  // Operations-log entries read at THIS step, newest first.
-  opsLog: ScopedOpsLogEntry[];
+  // The well the chart, the map and the decision bar are about.
+  selected: string;
+  select: (well: string) => void;
   // Subscriber to hand to <ChatProvider subscriber=...> so the panels can read
   // tool results out of the chat event stream.
   subscriber: AgentSubscriber;
@@ -75,33 +72,13 @@ function parseResult<T>(content: unknown): T | null {
   return null;
 }
 
-// An entry is history rather than a live explanation when the agent put it in
-// stale_explanatory: the operation finished before the frame on screen.
-function scopeEntries(
-  result: OpsLogResult,
-  step: number
-): ScopedOpsLogEntry[] {
-  const key = (entry: OpsLogEntry) =>
-    `${entry.timestamp}|${entry.well ?? ''}|${entry.event_type}`;
-  const explanatory = new Set((result.explanatory ?? []).map(key));
-  const finished = new Set((result.stale_explanatory ?? []).map(key));
-  const all = result.entries ?? [];
-  return all.map(entry => ({
-    ...entry,
-    step,
-    explanatory: explanatory.has(key(entry)),
-    finished: finished.has(key(entry)),
-  }));
-}
-
 export function FleetProvider({ children }: PropsWithChildren) {
   const [fleet, setFleet] = useState<FleetWell[] | null>(null);
-  const [previousFleet, setPreviousFleet] = useState<FleetWell[] | null>(null);
   const [step, setStep] = useState<number | null>(null);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [verdicts, setVerdicts] = useState<Record<string, Verdict>>({});
-  const [opsLog, setOpsLog] = useState<ScopedOpsLogEntry[]>([]);
+  const [selected, select] = useState<string>(WELL_POSITIONS[0].well);
 
   // Map toolCallId -> toolName, populated on start, consumed on result.
   const toolNamesById = useRef<Record<string, string>>({});
@@ -123,9 +100,15 @@ export function FleetProvider({ children }: PropsWithChildren) {
     // Holding them would leave a verdict under a table that no longer shows the
     // incident, which reads as a live emergency on the wrong well.
     if (stepRef.current !== null && nextStep !== stepRef.current) {
-      setPreviousFleet(fleetRef.current);
       setVerdicts({});
-      setOpsLog([]);
+    }
+    // A new frame opens on the well that needs the operator most. A re-read of the
+    // same frame leaves the chart where the operator put it.
+    if (nextStep !== stepRef.current) {
+      const urgent = mostUrgent(next);
+      if (urgent) {
+        select(urgent.well);
+      }
     }
     sawFleetThisRun.current = true;
     stepRef.current = nextStep;
@@ -176,9 +159,7 @@ export function FleetProvider({ children }: PropsWithChildren) {
           if (stepRef.current === null || verdict.step !== stepRef.current) {
             return;
           }
-          const well =
-            verdict.well ??
-            fleetRef.current?.find(w => w.requires_assessment)?.well;
+          const well = verdict.well ?? fleetRef.current?.find(w => w.requires_assessment)?.well;
           if (!well) {
             return;
           }
@@ -186,35 +167,8 @@ export function FleetProvider({ children }: PropsWithChildren) {
           return;
         }
 
-        if (name === OPS_LOG_TOOL_NAME) {
-          const parsed = parseResult<OpsLogResult>(anyEvent.content);
-          if (!parsed || stepRef.current === null) {
-            return;
-          }
-          const scoped = scopeEntries(parsed, stepRef.current);
-          if (scoped.length === 0) {
-            return;
-          }
-          setOpsLog(current => {
-            // Keep this step only, de-duplicate, newest first.
-            const seen = new Set<string>();
-            return [...scoped, ...current]
-              .filter(entry => entry.step === stepRef.current)
-              .filter(entry => {
-                const k = `${entry.timestamp}|${entry.well ?? ''}|${entry.event_type}`;
-                if (seen.has(k)) return false;
-                seen.add(k);
-                return true;
-              })
-              .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
-          });
-          return;
-        }
-
         if (name === RESET_TOOL_NAME) {
           setVerdicts({});
-          setOpsLog([]);
-          setPreviousFleet(null);
         }
       },
       onRunFinishedEvent() {
@@ -230,8 +184,8 @@ export function FleetProvider({ children }: PropsWithChildren) {
   );
 
   const value = useMemo<FleetContextValue>(
-    () => ({ fleet, previousFleet, step, asOf, stale, verdicts, opsLog, subscriber }),
-    [fleet, previousFleet, step, asOf, stale, verdicts, opsLog, subscriber]
+    () => ({ fleet, step, asOf, stale, verdicts, selected, select, subscriber }),
+    [fleet, step, asOf, stale, verdicts, selected, select, subscriber]
   );
 
   return <FleetContext.Provider value={value}>{children}</FleetContext.Provider>;
@@ -245,10 +199,4 @@ export function useFleet(): FleetContextValue {
   return ctx;
 }
 
-// Standalone subscriber factory for the rare case a caller needs it without the
-// provider (kept for symmetry; the provider is the normal path).
-export function useFleetSubscriber(): AgentSubscriber {
-  return useFleet().subscriber;
-}
-
-export const _test = { parseResult, scopeEntries };
+export const _test = { parseResult };

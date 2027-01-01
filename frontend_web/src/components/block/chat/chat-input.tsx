@@ -11,6 +11,7 @@ export interface ChatTextInputProps {
   userInput: string;
   setUserInput: (value: string) => void;
   runningAgent: boolean;
+  placeholder?: string;
 }
 
 export function ChatTextInput({
@@ -18,6 +19,7 @@ export function ChatTextInput({
   userInput,
   setUserInput,
   runningAgent,
+  placeholder,
 }: ChatTextInputProps) {
   const { t } = useTranslation();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -50,6 +52,8 @@ export function ChatTextInput({
         ref={ref}
         data-testid="chat-message-input"
         value={userInput}
+        placeholder={placeholder}
+        aria-label={placeholder}
         onChange={e => setUserInput(e.target.value)}
         onCompositionStart={() => setIsComposing(true)}
         onCompositionEnd={() => setIsComposing(false)}
