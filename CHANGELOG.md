@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Approve buttons for shut-in, flow check or no action, pinned above the question box; the agent records each decision and refuses one made for an earlier step
   - The council's verdict is now a card in the chat
   - Added `GET /api/v1/readings`, and removed Leaflet
+- Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
 
 ## 11.9.2
 - Upgraded `agent` component from 11.9.0 to 11.9.2
