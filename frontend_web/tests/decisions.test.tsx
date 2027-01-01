@@ -16,13 +16,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   decisionMessage,
+  earlierDecisionText,
   mostUrgent,
   optionsFor,
   readableDecision,
   statusLabel,
   waitingWells,
 } from '@/api/fleet/decisions';
-import type { FleetWell, StandingDecision, Verdict } from '@/api/fleet/types';
+import type { EarlierDecision, FleetWell, StandingDecision, Verdict } from '@/api/fleet/types';
 import type { ChatStateEvent } from '@/components/block/chat/types';
 import { DecisionBar } from '@/components/custom/DecisionBar';
 import { toChatItems } from '@/components/custom/WatcherMessages';
@@ -120,6 +121,49 @@ describe('the decision message', () => {
   it('offers the council’s own call first', () => {
     expect(optionsFor('immediate')[0].choice).toBe('shut_in');
     expect(optionsFor('elevated')[0].choice).toBe('flow_check');
+  });
+});
+
+describe('the reminder of an earlier decision', () => {
+  const again = (choice: StandingDecision['choice'], trend: EarlierDecision['trend']) =>
+    event('GUY-003', 70.6, {
+      spp_psi: 2689.9,
+      earlier_decision: {
+        choice,
+        trend,
+        step: 3,
+        as_of: '2026-03-01T00:12:00Z',
+        delta_flow_gpm: 4,
+        spp_psi: 3027,
+      },
+    });
+
+  it.each([
+    [
+      again('flow_check', 'worse'),
+      'You asked for a flow check at 00:12. Readings have worsened since: flow gap 4 to 71 gpm, standpipe 3,027 to 2,690 psi.',
+    ],
+    [
+      again('stand_down', 'steady'),
+      'You chose no action at 00:12. Readings are about the same since.',
+    ],
+    [again('shut_in', 'new_event'), 'You approved a shut-in at 00:12, for an earlier event.'],
+    [again('flow_check', null), 'You asked for a flow check at 00:12.'],
+  ])('puts it into words', (w, text) => {
+    expect(earlierDecisionText(w)).toBe(text);
+  });
+
+  it('shows above the buttons, and only when there is one', () => {
+    const { rerender } = render(<DecisionBar />);
+    expect(screen.queryByText(/^You /)).toBeNull();
+    Object.assign(fleetState, {
+      fleet: [again('flow_check', 'worse')],
+      verdicts: { 'GUY-003': verdict({ well: 'GUY-003' }) },
+      selected: 'GUY-003',
+    });
+    rerender(<DecisionBar />);
+    expect(screen.getByText(/^You asked for a flow check at 00:12/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve shut-in' })).toBeEnabled();
   });
 });
 

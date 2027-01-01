@@ -327,3 +327,24 @@ def standing_decision(well: str, step: int) -> Decision | None:
         if seen.get(str(between)) != incident:
             return None
     return decision
+
+
+def last_decision(well: str, step: int) -> tuple[Decision, bool | None] | None:
+    """The latest decision on a well from before ``step``, whether or not it still
+    holds, so the operator can be reminded of it when asked again. None if there is none.
+
+    The flag says whether the same incident has continued since: False when a frame
+    between was quiet or held another incident, None when a frame was never scored and
+    so nobody knows. For display only: ``standing_decision`` alone decides what holds.
+    """
+    with _file_lock():
+        state = _read()
+    decision = state["decisions"].get(well)
+    if decision is None or decision["step"] >= step:
+        return None
+    seen = state["incidents"].get(well, {})
+    frames = [str(frame) for frame in range(decision["step"], step + 1)]
+    incidents = {seen[frame] for frame in frames if frame in seen}
+    if len(incidents) > 1:
+        return decision, False
+    return decision, True if all(frame in seen for frame in frames) else None

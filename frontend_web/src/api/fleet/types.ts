@@ -32,6 +32,8 @@ export interface FleetWell {
   requires_assessment: boolean;
   // What the operator chose, while it still holds. Computed in the agent.
   decision?: StandingDecision | null;
+  // What the operator chose at an earlier step, when this well is waiting again.
+  earlier_decision?: EarlierDecision | null;
   latitude: number;
   longitude: number;
 }
@@ -43,6 +45,13 @@ export interface StandingDecision {
   choice: DecisionChoice;
   step: number;
   as_of: string;
+}
+
+// The readings are from when they chose. trend is null when it can't be known.
+export interface EarlierDecision extends StandingDecision {
+  trend: 'worse' | 'better' | 'mixed' | 'steady' | 'new_event' | null;
+  delta_flow_gpm: number;
+  spp_psi: number;
 }
 
 export interface FleetStatusResult {

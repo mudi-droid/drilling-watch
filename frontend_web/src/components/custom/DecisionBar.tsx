@@ -18,6 +18,7 @@ import {
   DECIDED,
   URGENCY_CALL,
   decisionMessage,
+  earlierDecisionText,
   optionsFor,
   stateLabel,
   waitingWells,
@@ -70,6 +71,7 @@ export function DecisionBar() {
   const well = waiting.find(w => w.well === selected);
   const others = waiting.filter(w => w !== well);
   const verdict = well && verdicts[well.well];
+  const earlier = well && earlierDecisionText(well);
 
   // When the turn ends, the decision is either in the agent's record or it is not.
   const wasRunning = useRef(false);
@@ -138,6 +140,7 @@ export function DecisionBar() {
               Your decision: {verdict?.urgency === 'elevated' ? 'flow check on' : 'shut in'}{' '}
               {well.well}?
             </h2>
+            {earlier && <p className="font-semibold">{earlier}</p>}
             <p>
               {verdict
                 ? whoSaysWhat(verdict)

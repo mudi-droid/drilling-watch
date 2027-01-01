@@ -139,3 +139,63 @@ def test_fleet_status_carries_the_decision(monkeypatch: pytest.MonkeyPatch):
         "as_of": "2026-03-01T00:38:40Z",
     }
     assert fleet["GUY-001"]["decision"] is None
+
+
+def _walk(monkeypatch: pytest.MonkeyPatch, well: str, choice: str, steps: range):
+    """Decide on ``well`` at the first step, then read the fleet at each later one."""
+    from agent import tools
+
+    # As if the model were always right about the sample hour.
+    monkeypatch.setattr(
+        tools, "score", lambda _, window: 0.9 if window[-1]["well_event"] == "1" else 0
+    )
+    _at(steps[0])
+    tools.get_fleet_status.invoke({})
+    assert playhead.record_decision(well, choice, steps[0])
+    for _ in steps[1:]:
+        playhead.step_forward()
+        fleet = tools.get_fleet_status.invoke({})["fleet"]
+    return next(entry for entry in fleet if entry["well"] == well)
+
+
+@pytest.mark.parametrize("choice", ["flow_check", "stand_down"])
+def test_asking_again_says_what_was_chosen_and_that_it_got_worse(monkeypatch, choice):
+    well = _walk(monkeypatch, "GUY-003", choice, range(3, 5))
+    assert well["decision"] is None
+    assert well["earlier_decision"] == {
+        "choice": choice,
+        "step": 3,
+        "as_of": "2026-03-01T00:12:00Z",
+        "trend": "worse",
+        "delta_flow_gpm": 3.975,
+        "spp_psi": 3026.96,
+    }
+
+
+def test_noise_is_not_called_a_change(monkeypatch):
+    # GUY-004 is a full kick at both steps: 72.6 then 75.1 gpm, 2,679 then 2,693 psi.
+    well = _walk(monkeypatch, "GUY-004", "flow_check", range(12, 14))
+    assert well["earlier_decision"]["trend"] == "steady"
+
+
+def test_a_decision_on_a_past_event_is_not_compared(monkeypatch):
+    # GUY-003 kicks at step 3 and loses returns at step 13, quiet in between.
+    well = _walk(monkeypatch, "GUY-003", "shut_in", range(3, 14))
+    assert well["decision"] is None
+    assert well["earlier_decision"]["trend"] == "new_event"
+
+
+def test_a_standing_shut_in_is_not_also_an_earlier_decision(monkeypatch):
+    well = _walk(monkeypatch, "GUY-003", "shut_in", range(3, 5))
+    assert well["decision"]["choice"] == "shut_in"
+    assert well["earlier_decision"] is None
+
+
+def test_an_unread_frame_leaves_the_trend_unknown():
+    _at(3)
+    playhead.record_incidents(3, {"GUY-004": "kick"})
+    playhead.record_decision("GUY-004", "flow_check", 3)
+    playhead.record_incidents(5, {"GUY-004": "kick"})
+    last = playhead.last_decision("GUY-004", 5)
+    assert last is not None and last[1] is None
+    assert playhead.last_decision("GUY-004", 3) is None

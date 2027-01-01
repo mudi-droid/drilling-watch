@@ -185,6 +185,8 @@ again. Call get_fleet_status once and read `decision` for that well.
 - If it does not match, say plainly that the decision was NOT recorded and ask them to press
   the button again.
 - Then name any other well that still has requires_assessment true and no `decision`.
+`earlier_decision` is what they chose at an earlier step. It no longer holds, and the screen
+already reminds them of it with the change since, so do not repeat it or ask about it.
 Never say a decision was made unless `decision` shows it. Do not echo the marker.
 """
 

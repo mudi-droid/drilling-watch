@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { clock, number } from '@/api/fleet/format';
 import type { DecisionChoice, FleetWell, Urgency, Verdict } from '@/api/fleet/types';
 
 // The agent's move node records the decision when a turn is exactly this marker. The
@@ -26,6 +27,35 @@ export const DECIDED: Record<DecisionChoice, string> = {
   flow_check: 'flow check',
   stand_down: 'no action',
 };
+
+const YOU_CHOSE: Record<DecisionChoice, string> = {
+  shut_in: 'You approved a shut-in',
+  flow_check: 'You asked for a flow check',
+  stand_down: 'You chose no action',
+};
+
+// Reminds the operator what they chose last time, and what has changed since. The agent's
+// code decides whether the readings got worse; this only puts it into words.
+export function earlierDecisionText(well: FleetWell): string | undefined {
+  const earlier = well.earlier_decision;
+  if (!earlier) {
+    return undefined;
+  }
+  const chose = `${YOU_CHOSE[earlier.choice]} at ${clock(earlier.as_of)}`;
+  if (earlier.trend === 'new_event') {
+    return `${chose}, for an earlier event.`;
+  }
+  if (earlier.trend === null) {
+    return `${chose}.`;
+  }
+  if (earlier.trend === 'steady') {
+    return `${chose}. Readings are about the same since.`;
+  }
+  const change = { worse: 'worsened', better: 'eased', mixed: 'changed' }[earlier.trend];
+  const gap = `flow gap ${number(Math.abs(earlier.delta_flow_gpm))} to ${number(Math.abs(well.delta_flow_gpm))} gpm`;
+  const pressure = `standpipe ${number(earlier.spp_psi)} to ${number(well.spp_psi)} psi`;
+  return `${chose}. Readings have ${change} since: ${gap}, ${pressure}.`;
+}
 
 // What the chat shows in place of the marker.
 export function readableDecision(text: string): string | undefined {

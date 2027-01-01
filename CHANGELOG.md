@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Wells: a strip chart of one well's last 15 minutes (flow in and out, standpipe pressure, pit volume, gas) with the operations log drawn on it, and a tab for each well
   - Map: where the wells are, each with its state and decision
   - Approve buttons for shut-in, flow check or no action, pinned above the question box; the agent records each decision and refuses one made for an earlier step
+  - When a well needs a decision again, the screen says what was chosen last time and how the readings have changed since
   - The council's verdict is now a card in the chat
   - Added `GET /api/v1/readings`, and removed Leaflet
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
