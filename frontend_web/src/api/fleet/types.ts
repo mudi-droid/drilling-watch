@@ -30,8 +30,28 @@ export interface FleetWell {
   gas_units: number;
   acknowledged: boolean;
   requires_assessment: boolean;
+  // What the operator chose, while it still holds. Computed in the agent.
+  decision?: StandingDecision | null;
+  // What the operator chose at an earlier step, when this well is waiting again.
+  earlier_decision?: EarlierDecision | null;
   latitude: number;
   longitude: number;
+}
+
+// Keep in step with VALID_DECISIONS in agent/agent/playhead.py.
+export type DecisionChoice = 'shut_in' | 'flow_check' | 'stand_down';
+
+export interface StandingDecision {
+  choice: DecisionChoice;
+  step: number;
+  as_of: string;
+}
+
+// The readings are from when they chose. trend is null when it can't be known.
+export interface EarlierDecision extends StandingDecision {
+  trend: 'worse' | 'better' | 'mixed' | 'steady' | 'new_event' | null;
+  delta_flow_gpm: number;
+  spp_psi: number;
 }
 
 export interface FleetStatusResult {
@@ -39,59 +59,31 @@ export interface FleetStatusResult {
   error?: string;
 }
 
-// One member's position in the council brief.
-export interface CouncilPosition {
-  position: string;
-  reasoning?: string;
-}
-
 // assess_incident's `verdict`. It carries the step it was computed for, which is
 // what lets the panel refuse a verdict belonging to a frame we have stepped away
 // from. urgency is a closed list of three.
+export type Urgency = 'routine' | 'elevated' | 'immediate';
+
 export interface Verdict {
   well?: string;
   step: number;
   incident: string | null;
   probability: number;
-  urgency: 'routine' | 'elevated' | 'immediate' | string;
-  company_man: string | CouncilPosition;
-  well_control: string | CouncilPosition;
+  urgency: Urgency;
+  company_man: string;
+  well_control: string;
   actions: string[];
   veto_applied: boolean;
   ops_log_explains: boolean;
+  // Absent on verdicts saved in older chats.
+  company_man_urgency?: Urgency;
+  well_control_urgency?: Urgency;
+  delta_flow_gpm?: number;
+  spp_psi?: number;
 }
 
 export interface AssessIncidentResult {
   brief?: string;
   verdict?: Verdict;
   error?: string;
-}
-
-// One operations-log entry. The agent splits the log into entries that could
-// account for a reading and entries that could not; `finished` marks a transfer
-// that has ENDED, which reads as history rather than a live explanation.
-export interface OpsLogEntry {
-  timestamp: string;
-  well?: string;
-  event_type: string;
-  detail?: string;
-  description?: string;
-  volume_bbl?: number;
-  duration_min?: number;
-  [key: string]: unknown;
-}
-
-export interface OpsLogResult {
-  entries?: OpsLogEntry[];
-  explanatory?: OpsLogEntry[];
-  stale_explanatory?: OpsLogEntry[];
-  error?: string;
-}
-
-// An ops-log entry as the panel holds it: stamped with the step it was read at,
-// and with the explanatory split flattened onto the row.
-export interface ScopedOpsLogEntry extends OpsLogEntry {
-  step: number;
-  explanatory: boolean;
-  finished: boolean;
 }

@@ -13,8 +13,8 @@
 // limitations under the License.
 
 'use client';
-import React, { useMemo } from 'react';
-import { useParams } from 'react-router-dom';
+import React from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { v4 as uuid } from 'uuid';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -24,33 +24,22 @@ import {
   ChatMessages,
   ChatProgress,
   ChatTextInput,
-  ChatError,
-  ChatMessageMemo,
-  StepEvent,
-  ThinkingEvent,
   ChatProvider,
   StartNewChat,
 } from '@/components/block/chat';
-import {
-  isErrorStateEvent,
-  isMessageStateEvent,
-  isStepStateEvent,
-  isThinkingEvent,
-} from '@/components/block/chat/types';
 import { type MessageResponse } from '@/api/chat/types';
+import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useMainLayout } from '@/components/block/chat/main-layout-context';
 import { FleetProvider, useFleet } from '@/api/fleet/fleet-context';
-import { FleetMap } from '@/components/custom/FleetMap';
-import { FleetTable } from '@/components/custom/FleetTable';
-import { OpsLogPanel } from '@/components/custom/OpsLogPanel';
-import { VerdictPanel } from '@/components/custom/VerdictPanel';
-import {
-  PlayheadNav,
-  SENTINEL_BACK,
-  SENTINEL_NEXT,
-  SENTINEL_RESET,
-} from '@/components/custom/PlayheadNav';
+import { DecisionBar } from '@/components/custom/DecisionBar';
+import { ScreenHeader, type Screen } from '@/components/custom/ScreenHeader';
+import { StripChart } from '@/components/custom/StripChart';
+import { WatcherMessages } from '@/components/custom/WatcherMessages';
+import { WellMap } from '@/components/custom/WellMap';
+import { WellTabs } from '@/components/custom/WellTabs';
+
+const FIRST_QUESTION = 'What’s the fleet doing?';
 
 const initialMessages: MessageResponse[] = [
   {
@@ -61,7 +50,7 @@ const initialMessages: MessageResponse[] = [
       parts: [
         {
           type: 'text',
-          text: `I'm the Watcher for the four-well fleet above. The controls move the hour; questions never do. Ask "what's the fleet doing?", or about one well, and I'll answer about the frame you're looking at.`,
+          text: 'I watch the four wells on this screen. Ask about any of them, or about the whole fleet. Questions never move the clock; only the arrows at the top do. When a well needs a decision, the buttons appear below.',
         },
       ],
     },
@@ -70,46 +59,53 @@ const initialMessages: MessageResponse[] = [
   },
 ];
 
-// A button's turn goes on the wire as a sentinel so the agent's move node can
-// recognise it. Show the operator the label they pressed, not the marker.
-const SENTINEL_LABELS: Record<string, string> = {
-  [SENTINEL_NEXT]: 'Next step',
-  [SENTINEL_BACK]: 'Back a step',
-  [SENTINEL_RESET]: 'Reset fleet',
-};
-
-function relabelSentinels<T>(event: T): T {
-  const value = (event as { value?: unknown })?.value as
-    | { content?: { parts?: { type?: string; text?: string }[] } }
-    | undefined;
-  const parts = value?.content?.parts;
-  if (!parts) {
-    return event;
-  }
-  let touched = false;
-  const next = parts.map(part => {
-    const label = part?.text ? SENTINEL_LABELS[part.text.trim()] : undefined;
-    if (!label) {
-      return part;
-    }
-    touched = true;
-    return { ...part, text: label };
-  });
-  if (!touched) {
-    return event;
-  }
-  return {
-    ...(event as object),
-    value: { ...value, content: { ...value?.content, parts: next } },
-  } as T;
-}
-
 export interface ChatPageContentProps {
   chatId: string;
   hasChat: boolean;
   isNewChat: boolean;
   isLoadingChats: boolean;
   addChatHandler: () => void;
+}
+
+// What the decision rests on: one well's readings, or where the wells are.
+function Evidence({ screen, onOpenChart }: { screen: Screen; onOpenChart: () => void }) {
+  const { fleet, stale } = useFleet();
+  const { sendMessage, isAgentRunning } = useChatContext();
+
+  if (fleet === null) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="max-w-sm">
+          {isAgentRunning ? 'Reading the wells…' : 'The wells haven’t been read in this chat yet.'}
+        </p>
+        {!isAgentRunning && (
+          <Button onClick={() => void sendMessage(FIRST_QUESTION)}>Read the wells</Button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {stale && (
+        <p className="shrink-0 border-b border-border px-4 py-1.5 text-sm text-muted-foreground">
+          The last answer didn’t read the wells again, so this is the earlier reading.
+        </p>
+      )}
+      {screen === 'map' ? (
+        <div className="min-h-0 flex-1">
+          <WellMap onOpenChart={onOpenChart} />
+        </div>
+      ) : (
+        <>
+          <WellTabs />
+          <div className="min-h-0 flex-1 py-3 pr-3 pl-4">
+            <StripChart />
+          </div>
+        </>
+      )}
+    </>
+  );
 }
 
 export function ChatImplementation({ chatId }: { chatId: string }) {
@@ -123,93 +119,64 @@ export function ChatImplementation({ chatId }: { chatId: string }) {
     isLoadingHistory,
     isAgentRunning,
   } = useChatContext();
+  // In the address so that Back works. Both screens share this page's chat and readings.
+  const [params, setParams] = useSearchParams();
+  const screen: Screen = params.get('view') === 'map' ? 'map' : 'wells';
+  const showScreen = (next: Screen) => setParams(next === 'map' ? { view: 'map' } : {});
 
   const { scrollContainerRef, onChatScroll } = useChatScroll({
     chatId,
     events: combinedEvents,
   });
 
-  const displayEvents = useMemo(
-    () => (combinedEvents ?? []).map(relabelSentinels),
-    [combinedEvents]
-  );
-
   return (
-    // min-w-0 all the way down the chain: one line of get_fleet_status JSON in
-    // the chat's <pre> is thousands of pixels wide, and without it the whole
-    // screen widens to fit and every table column but the first leaves the
-    // viewport. overflow-x-auto alone does not prevent this.
-    <div className="flex h-svh w-full min-w-0 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(22rem,40%)] lg:grid-rows-[minmax(0,1fr)]">
-      <section
-        aria-label="Fleet dashboard"
-        className="flex min-h-0 min-w-0 shrink-0 flex-col border-b border-border lg:border-r lg:border-b-0"
-      >
-        <PlayheadNav />
+    // min-w-0 all the way down the chain: one line of tool JSON in the chat is thousands
+    // of pixels wide, and without it the whole screen widens to fit.
+    <div className="flex min-h-svh w-full min-w-0 flex-col lg:h-svh">
+      <ScreenHeader screen={screen} onScreen={showScreen} />
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(26rem,40%)] lg:grid-rows-[minmax(0,1fr)]">
+        <section
+          aria-label={screen === 'map' ? 'Map' : 'Readings'}
+          className="flex h-[70svh] min-h-0 min-w-0 shrink-0 flex-col border-b border-border lg:h-auto lg:border-r lg:border-b-0"
+        >
+          <Evidence screen={screen} onOpenChart={() => showScreen('wells')} />
+        </section>
 
-        {/* Leaflet renders nothing in a zero-height parent, so the map keeps an
-            explicit height. */}
-        <div className="h-[20vh] min-h-[140px] w-full min-w-0 shrink-0 border-b border-border lg:h-[35%] lg:min-h-[200px]">
-          <FleetMap />
-        </div>
+        <section
+          aria-label="Chat"
+          className="flex h-[90svh] min-h-0 w-full min-w-0 shrink-0 flex-col lg:h-auto"
+        >
+          <Chat initialMessages={initialMessages} className="gap-0 p-0">
+            <ScrollArea
+              className="min-h-0 w-full min-w-0 flex-1"
+              scrollViewportRef={scrollContainerRef}
+              onWheel={onChatScroll}
+            >
+              <div className="w-full min-w-0 px-6 py-4">
+                <ChatMessages
+                  isLoading={isLoadingHistory}
+                  messages={combinedEvents}
+                  chatId={chatId}
+                >
+                  <WatcherMessages events={combinedEvents} />
+                </ChatMessages>
+                <ChatProgress progress={progress || {}} deleteProgress={deleteProgress} />
+              </div>
+            </ScrollArea>
 
-        <div className="h-[9.5rem] w-full min-w-0 shrink-0 border-b border-border lg:h-auto">
-          <FleetTable />
-        </div>
-
-        {/* Each child scrolls itself, or the verdict panel grows past its box as
-            soon as the council returns three actions. */}
-        <div className="grid h-[8.5rem] w-full min-w-0 shrink-0 grid-cols-1 md:grid-cols-2 lg:h-auto lg:min-h-[10rem] lg:flex-1 lg:shrink">
-          <div className="min-h-0 min-w-0 border-b border-border md:border-r md:border-b-0">
-            <OpsLogPanel />
-          </div>
-          <div className="min-h-0 min-w-0">
-            <VerdictPanel />
-          </div>
-        </div>
-      </section>
-
-      {/* flex-1 min-h-0 rather than a viewport-unit guess about a window we
-          have not seen. */}
-      <section
-        aria-label="Chat"
-        className="flex min-h-[14rem] w-full min-w-0 flex-1 flex-col p-4 lg:min-h-0"
-      >
-        <Chat initialMessages={initialMessages}>
-          <ScrollArea
-            className="mb-5 min-h-0 w-full min-w-0 flex-1"
-            scrollViewportRef={scrollContainerRef}
-            onWheel={onChatScroll}
-          >
-            <div className="w-full min-w-0 justify-self-center">
-              <ChatMessages isLoading={isLoadingHistory} messages={displayEvents} chatId={chatId}>
-                {displayEvents &&
-                  displayEvents.map(m => {
-                    if (isErrorStateEvent(m)) {
-                      return <ChatError key={m.value.id} {...m.value} />;
-                    }
-                    if (isMessageStateEvent(m)) {
-                      return <ChatMessageMemo key={m.value.id} {...m.value} />;
-                    }
-                    if (isStepStateEvent(m)) {
-                      return <StepEvent key={m.value.id} {...m.value} />;
-                    }
-                    if (isThinkingEvent(m)) {
-                      return <ThinkingEvent key={m.type} />;
-                    }
-                  })}
-              </ChatMessages>
-              <ChatProgress progress={progress || {}} deleteProgress={deleteProgress} />
+            <DecisionBar />
+            <div className="shrink-0 border-t border-border px-6 py-3">
+              <ChatTextInput
+                userInput={userInput}
+                setUserInput={setUserInput}
+                onSubmit={sendMessage}
+                runningAgent={isAgentRunning}
+                placeholder="Ask about a well"
+              />
             </div>
-          </ScrollArea>
-
-          <ChatTextInput
-            userInput={userInput}
-            setUserInput={setUserInput}
-            onSubmit={sendMessage}
-            runningAgent={isAgentRunning}
-          />
-        </Chat>
-      </section>
+          </Chat>
+        </section>
+      </div>
     </div>
   );
 }
@@ -252,8 +219,8 @@ function ChatWithFleet({
   isNewChat: boolean;
   refetchChats: () => Promise<unknown>;
 }) {
-  // The subscriber lets this chat feed the map, the table, the log and the
-  // verdict panel from the tool event stream.
+  // The subscriber lets this chat feed the chart, the map and the decisions from the
+  // tool event stream.
   const { subscriber } = useFleet();
   return (
     <ChatProvider

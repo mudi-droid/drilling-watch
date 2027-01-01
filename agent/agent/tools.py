@@ -38,6 +38,7 @@ from agent.data_access import (
 from agent.physics import (
     WELL_POSITIONS,
     incident_from_delta_flow,
+    readings_trend,
     well_state,
 )
 from agent.playhead import (
@@ -45,8 +46,11 @@ from agent.playhead import (
     as_of_for_step,
     current_step,
     is_acknowledged,
+    last_decision,
     playhead_row,
+    record_incidents,
     reset,
+    standing_decision,
 )
 from agent.scoring import score, score_with_explanations
 
@@ -79,6 +83,32 @@ def _requires_assessment(well: str, step: int, probability: float) -> bool:
     return not explanatory
 
 
+def _earlier_decision(
+    well: str, step: int, window: list[dict[str, str]]
+) -> dict[str, Any] | None:
+    """What the operator last chose for a well that is being asked about again, and how
+    its readings have moved since. ``trend`` is "new_event" when the incident ended or
+    changed in between, and None when a frame in between was never read.
+    """
+    last = last_decision(well, step)
+    if last is None:
+        return None
+    decision, continuing = last
+    as_of, then = scoring_window(well, as_of_for_step(well, decision["step"]))
+    trend: str | None = None
+    if continuing is False:
+        trend = "new_event"
+    elif continuing:
+        trend = readings_trend(then, window)
+    return {
+        **decision,
+        "as_of": as_of,
+        "trend": trend,
+        "delta_flow_gpm": float(then[-1]["delta_flow_gpm"]),
+        "spp_psi": float(then[-1]["spp_psi"]),
+    }
+
+
 @tool
 def get_fleet_status(as_of: str | None = None) -> dict[str, Any]:
     """Score all four wells at the playhead (or an explicit ``as_of``). Call this
@@ -89,16 +119,20 @@ def get_fleet_status(as_of: str | None = None) -> dict[str, Any]:
     OMIT it to score the frame the playhead is on - that is the normal case. Returns
     a fleet list, one entry per well, each carrying the probability, well_event,
     incident, state word, the key channels, the static map position, and the Phase 2
-    fields: step, playhead, acknowledged, and requires_assessment (computed in code).
+    fields: step, playhead, acknowledged, requires_assessment, and decision, which is
+    what the operator chose for that well or null, and earlier_decision, what they chose
+    at an earlier step when it no longer holds (all computed in code).
     """
     # No explicit as_of means "the frame on screen": resolve it from the playhead
     # step rather than the latest row. An explicit as_of still overrides for the
     # time-travel questions Phase 1 answered.
     step = current_step()
     fleet: list[dict[str, Any]] = []
+    windows: dict[str, list[dict[str, str]]] = {}
     for well in WELL_POSITIONS:
         well_as_of = as_of if as_of is not None else as_of_for_step(well, step)
         resolved, window = scoring_window(well, well_as_of)
+        windows[well] = window
         probability = score(well, window)
         state = well_state(window, probability)
         well_event = probability >= 0.5
@@ -124,6 +158,21 @@ def get_fleet_status(as_of: str | None = None) -> dict[str, Any]:
                 "latitude": latitude,
                 "longitude": longitude,
             }
+        )
+    # Only the frame on screen counts toward a standing decision; a question about
+    # another moment must not rewrite what was seen at this one.
+    if as_of is None:
+        record_incidents(step, {entry["well"]: entry["incident"] for entry in fleet})
+    for entry in fleet:
+        decision = standing_decision(entry["well"], step) if as_of is None else None
+        entry["decision"] = decision and {
+            **decision,
+            "as_of": as_of_for_step(entry["well"], decision["step"]),
+        }
+        entry["earlier_decision"] = (
+            _earlier_decision(entry["well"], step, windows[entry["well"]])
+            if as_of is None and decision is None and entry["requires_assessment"]
+            else None
         )
     return {"fleet": fleet}
 

@@ -232,6 +232,13 @@ def render_verdict(
         "veto_applied": veto_applied,
         "ops_log_explains": ops_log_explains,
         "step": step,
+        # Each member's own call, so the operator can see who disagreed.
+        "company_man_urgency": company_man["urgency"],
+        "well_control_urgency": well_control["urgency"],
+        # The newest reading, which is what the chart and the tabs show. The brief
+        # above uses medians over the window instead.
+        "delta_flow_gpm": float(window[-1]["delta_flow_gpm"]),
+        "spp_psi": float(window[-1]["spp_psi"]),
     }
     return brief, verdict
 

@@ -3,11 +3,13 @@ import { ChatMessages } from './chat-messages';
 import { ChatTextInput } from './chat-input';
 import { ChatProgress } from './chat-progress';
 import { useChatContext } from '@/components/block/chat/hooks/use-chat-context';
+import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { type MessageResponse, type ChatStateEvent } from './types';
 
 export type ChatProps = {
   initialMessages?: MessageResponse[];
+  className?: string;
 } & PropsWithChildren;
 
 const THRESHOLD = 100;
@@ -54,7 +56,7 @@ export function useChatScroll({
   return { scrollContainerRef, onChatScroll };
 }
 
-export function Chat({ initialMessages, children }: ChatProps) {
+export function Chat({ initialMessages, className, children }: ChatProps) {
   const {
     chatId,
     sendMessage,
@@ -80,7 +82,7 @@ export function Chat({ initialMessages, children }: ChatProps) {
   });
 
   return (
-    <div className="flex size-full min-w-0 flex-col gap-4 p-2">
+    <div className={cn('flex size-full min-w-0 flex-col gap-4 p-2', className)}>
       {children || (
         <>
           <ScrollArea

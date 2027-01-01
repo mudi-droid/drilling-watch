@@ -22,7 +22,8 @@ own first message.
 ONE COUNTER PER APP INSTANCE. It is persisted to a file INSIDE the project (not
 keyed on the AG-UI thread_id, which the frontend mints fresh on every request, and
 not on a shared path like /tmp where two builds would drive the same playhead).
-Acknowledgements live alongside the step in the same file, cleared by reset.
+Acknowledgements, the operator's decisions and the incidents seen at each step live
+alongside the step in the same file, cleared by reset.
 """
 
 import contextlib
@@ -31,7 +32,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import Iterator, TypedDict
+from typing import Iterator, Mapping, TypedDict
 
 from agent.data_access import row_timestamp_at, telemetry_length
 from agent.physics import WELL_IDS
@@ -49,6 +50,15 @@ STEP_ROWS: int = 40
 SENTINEL_NEXT: str = "[[PLAYHEAD:NEXT]]"
 SENTINEL_BACK: str = "[[PLAYHEAD:BACK]]"
 SENTINEL_RESET: str = "[[PLAYHEAD:RESET]]"
+
+# What an operator can decide about an escalated well. Keep in step with
+# frontend_web/src/api/fleet/decisions.ts, which sends these words.
+DECISION_SHUT_IN: str = "shut_in"
+DECISION_FLOW_CHECK: str = "flow_check"
+DECISION_STAND_DOWN: str = "stand_down"
+VALID_DECISIONS: frozenset[str] = frozenset(
+    {DECISION_SHUT_IN, DECISION_FLOW_CHECK, DECISION_STAND_DOWN}
+)
 
 
 def _last_step() -> int:
@@ -78,9 +88,19 @@ def as_of_for_step(well: str, step: int) -> str:
     return row_timestamp_at(well, playhead_row(step))
 
 
+class Decision(TypedDict):
+    choice: str
+    step: int
+
+
 class PlayheadState(TypedDict):
     step: int
     acknowledged: dict[str, bool]
+    # The operator's newest decision per well.
+    decisions: dict[str, Decision]
+    # Per well, the incident scored at each step the fleet has been read at, keyed
+    # by str(step) because the state is JSON. None means no well event.
+    incidents: dict[str, dict[str, str | None]]
 
 
 def _state_path() -> Path:
@@ -123,7 +143,39 @@ def _file_lock() -> Iterator[None]:
 
 
 def _default_state() -> PlayheadState:
-    return {"step": 0, "acknowledged": {well: False for well in WELL_IDS}}
+    return {
+        "step": 0,
+        "acknowledged": {well: False for well in WELL_IDS},
+        "decisions": {},
+        "incidents": {},
+    }
+
+
+def _clean_decisions(raw: object) -> dict[str, Decision]:
+    """Keep only decisions that are whole and valid. A damaged one is dropped, so
+    the operator is asked again rather than shown an approval nobody gave.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    clean: dict[str, Decision] = {}
+    for well in WELL_IDS:
+        item = raw.get(well)
+        if not isinstance(item, dict):
+            continue
+        choice, step = item.get("choice"), item.get("step")
+        if choice in VALID_DECISIONS and isinstance(step, int):
+            clean[well] = {"choice": choice, "step": step}
+    return clean
+
+
+def _clean_incidents(raw: object) -> dict[str, dict[str, str | None]]:
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        well: dict(steps)
+        for well, steps in raw.items()
+        if well in WELL_IDS and isinstance(steps, dict)
+    }
 
 
 def _read() -> PlayheadState:
@@ -141,7 +193,12 @@ def _read() -> PlayheadState:
         well: bool(ack_raw.get(well, False)) if isinstance(ack_raw, dict) else False
         for well in WELL_IDS
     }
-    return {"step": step, "acknowledged": acknowledged}
+    return {
+        "step": step,
+        "acknowledged": acknowledged,
+        "decisions": _clean_decisions(raw.get("decisions")),
+        "incidents": _clean_incidents(raw.get("incidents")),
+    }
 
 
 def _write(state: PlayheadState) -> None:
@@ -197,7 +254,7 @@ def step_back() -> int:
 
 
 def reset() -> int:
-    """Step 0, and clear acknowledgements."""
+    """Step 0, and clear acknowledgements and decisions."""
     with _file_lock():
         _write(_default_state())
         return 0
@@ -212,3 +269,82 @@ def acknowledge(well: str) -> bool:
         state["acknowledged"][well] = True
         _write(state)
         return True
+
+
+def record_incidents(step: int, incidents: Mapping[str, str | None]) -> None:
+    """Remember what each well was scored as at ``step``. ``standing_decision`` uses
+    it to tell one continuing incident from two separate ones.
+    """
+    with _file_lock():
+        state = _read()
+        for well, incident in incidents.items():
+            state["incidents"].setdefault(well, {})[str(step)] = incident
+        _write(state)
+
+
+def record_decision(well: str, choice: str, step: int) -> bool:
+    """Record the operator's decision on a well. Returns False, and records nothing,
+    unless the decision is about the frame on screen and that frame holds an
+    incident. A button pressed on an old frame must not approve a new one.
+    """
+    if well not in WELL_IDS or choice not in VALID_DECISIONS:
+        return False
+    with _file_lock():
+        state = _read()
+        if step != state["step"]:
+            return False
+        if state["incidents"].get(well, {}).get(str(step)) is None:
+            return False
+        state["decisions"][well] = {"choice": choice, "step": step}
+        # Deciding on a verdict means having seen it.
+        state["acknowledged"][well] = True
+        _write(state)
+        return True
+
+
+def standing_decision(well: str, step: int) -> Decision | None:
+    """The decision that still holds for a well at ``step``, or None to ask again.
+
+    A shut-in stands while the SAME incident continues, so the operator is not asked
+    to approve it on every frame. Any frame between that ended the incident, changed
+    it, or was never scored breaks it. A flow check or a stand-down answers one
+    reading only, so it is asked again at the next step.
+    """
+    with _file_lock():
+        state = _read()
+    decision = state["decisions"].get(well)
+    if decision is None or decision["step"] > step:
+        return None
+    if decision["step"] == step:
+        return decision
+    if decision["choice"] != DECISION_SHUT_IN:
+        return None
+    seen = state["incidents"].get(well, {})
+    incident = seen.get(str(decision["step"]))
+    if incident is None:
+        return None
+    for between in range(decision["step"], step + 1):
+        if seen.get(str(between)) != incident:
+            return None
+    return decision
+
+
+def last_decision(well: str, step: int) -> tuple[Decision, bool | None] | None:
+    """The latest decision on a well from before ``step``, whether or not it still
+    holds, so the operator can be reminded of it when asked again. None if there is none.
+
+    The flag says whether the same incident has continued since: False when a frame
+    between was quiet or held another incident, None when a frame was never scored and
+    so nobody knows. For display only: ``standing_decision`` alone decides what holds.
+    """
+    with _file_lock():
+        state = _read()
+    decision = state["decisions"].get(well)
+    if decision is None or decision["step"] >= step:
+        return None
+    seen = state["incidents"].get(well, {})
+    frames = [str(frame) for frame in range(decision["step"], step + 1)]
+    incidents = {seen[frame] for frame in frames if frame in seen}
+    if len(incidents) > 1:
+        return decision, False
+    return decision, True if all(frame in seen for frame in frames) else None

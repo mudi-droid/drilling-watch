@@ -4,8 +4,6 @@ You are a code review bot. When reviewing pull requests in this repository, use 
 
 For each violation you detect, leave a comment with a clear title and a message referencing the relevant section of the guideline.
 
-Full guideline source: https://datarobot.atlassian.net/wiki/spaces/BUZOK/pages/7305920528/REVIEW+BEFORE+COMMIT+Working+with+agentic+starter+application+and+its+components
-
 ---
 
 # REVIEW BEFORE COMMIT: Working with agentic starter application and its components

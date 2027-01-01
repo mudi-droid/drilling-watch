@@ -26,6 +26,7 @@ sentinel, every later turn would advance too, including Back. We walk
 ``reversed(messages)`` and match the sentinel on the newest human turn only.
 """
 
+import re
 from typing import Any
 
 from langchain_core.messages import HumanMessage
@@ -35,10 +36,15 @@ from agent.playhead import (
     SENTINEL_BACK,
     SENTINEL_NEXT,
     SENTINEL_RESET,
+    record_decision,
     reset,
     step_back,
     step_forward,
 )
+
+# A decision button's turn: [[DECISION:<choice>:<well>:<step>]]. The whole message,
+# not a part of it, so quoting one in a question never records anything.
+_DECISION = re.compile(r"\s*\[\[DECISION:([a-z_]+):([A-Z0-9-]+):(\d+)\]\]\s*")
 
 
 def _message_text(message: Any) -> str:
@@ -67,7 +73,9 @@ def _latest_human_text(messages: list[Any]) -> str:
 def move_node(state: MessagesState) -> MessagesState:
     """Runs before the watcher. Moves the playhead one step forward or back, or
     resets it - and ONLY when the newest human turn carried the matching sentinel.
-    A typed question leaves the step untouched.
+    A typed question leaves the step untouched. A decision button's turn records the
+    operator's decision here, in code, so an approval never depends on the LLM
+    choosing to call a tool.
 
     Running first means the watcher's get_fleet_status in the same turn scores the
     NEW frame, so pressing Next reports the next frame immediately instead of
@@ -85,5 +93,8 @@ def move_node(state: MessagesState) -> MessagesState:
         step_forward()
     elif SENTINEL_BACK in text:
         step_back()
+    elif decision := _DECISION.fullmatch(text):
+        choice, well, step = decision.groups()
+        record_decision(well, choice, int(step))
 
     return {"messages": []}

@@ -109,3 +109,32 @@ def incident_from_delta_flow(well_event: bool, delta_flow_gpm: float) -> str | N
     if not well_event:
         return None
     return "kick" if delta_flow_gpm > 0 else "lost_circulation"
+
+
+def readings_trend(then: Sequence[TelemetryRow], now: Sequence[TelemetryRow]) -> str:
+    """Whether a well moved away from normal between two windows: "worse", "better",
+    "mixed" or "steady".
+
+    Uses the flow imbalance and the standpipe pressure's distance from baseline. A
+    channel counts only if its median moved by more than its deadband AND its newest
+    reading moved the same way, so noise is never reported as a change.
+    """
+    channels = (
+        ("delta_flow_gpm", 0.0, FLOW_DEADBAND_GPM),
+        ("spp_psi", SPP_BASELINE_PSI, SPP_DEADBAND_PSI),
+    )
+    moves: set[str] = set()
+    for column, normal, deadband in channels:
+        median_change = abs(_median(now, column) - normal) - abs(
+            _median(then, column) - normal
+        )
+        newest_change = abs(float(now[-1][column]) - normal) - abs(
+            float(then[-1][column]) - normal
+        )
+        if median_change > deadband and newest_change > 0:
+            moves.add("worse")
+        elif median_change < -deadband and newest_change < 0:
+            moves.add("better")
+    if len(moves) == 2:
+        return "mixed"
+    return moves.pop() if moves else "steady"
