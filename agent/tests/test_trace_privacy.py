@@ -32,7 +32,13 @@ from starlette.datastructures import Headers
 import agent.register  # noqa: F401  (applies the change, as the server does)
 
 SECRET = "not-a-real-key"
-NAMES = ("authorization", "x-datarobot-api-key", "x-datarobot-identity-token", "cookie")
+NAMES = (
+    "authorization",
+    "x-datarobot-api-key",
+    "x-datarobot-identity-token",
+    "cookie",
+    "x-any-other-header",
+)
 
 
 class _Exporter(SpanExporter[Span, Span]):
@@ -81,6 +87,9 @@ def test_headers_stay_out_of_spans_and_logs(caplog: pytest.LogCaptureFixture) ->
     assert SECRET not in str(spans)
     assert "Not all spans were closed" in caplog.text
     assert SECRET not in caplog.text
+    for name in NAMES:
+        assert name not in str(spans)
+        assert name not in caplog.text
     # The agent itself still reads them.
     assert request.headers is not None
     assert request.headers["authorization"] == SECRET

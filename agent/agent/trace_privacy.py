@@ -30,4 +30,4 @@ def keep_headers_out_of_traces() -> None:
     span is left open. Only tracing calls ``to_dict``. The agent reads headers from the
     ``headers`` property, which is unchanged.
     """
-    RequestAttributes.to_dict = _to_dict_without_headers  # type: ignore[method-assign]
+    RequestAttributes.to_dict = _to_dict_without_headers
