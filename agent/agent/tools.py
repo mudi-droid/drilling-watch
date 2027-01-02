@@ -74,6 +74,11 @@ def ops_log_entries(
     ]
 
 
+def _on_screen(well: str) -> str:
+    """The moment the operator is looking at, for a question that names no time."""
+    return as_of_for_step(well, current_step())
+
+
 def _requires_assessment(well: str, step: int, probability: float) -> bool:
     """Whether THIS frame obliges the council to convene."""
     if probability < 0.5:
@@ -179,15 +184,15 @@ def get_fleet_status(as_of: str | None = None) -> dict[str, Any]:
 
 @tool
 def score_well(well: str, as_of: str | None = None) -> dict[str, Any]:
-    """Score one well at ``as_of`` (default: latest) with prediction explanations.
+    """Score one well at ``as_of`` (default: the step on screen) with prediction explanations.
 
     ``well`` is GUY-001 through GUY-004. ``as_of`` is an optional ISO 8601 UTC
-    timestamp; omit for the latest reading. Call repeatedly with different
+    timestamp; omit for the step on screen. Call repeatedly with different
     ``as_of`` values to narrate how a probability ramped through onset. Returns
     the resolved as_of, probability, signed explanations (negative argues AGAINST
     a well event), and matched_rows (always 25 for a scorable as_of).
     """
-    resolved, window = scoring_window(well, as_of)
+    resolved, window = scoring_window(well, as_of or _on_screen(well))
     probability, explanations = score_with_explanations(well, window)
     return {
         "as_of": resolved,
@@ -206,12 +211,14 @@ def get_well_telemetry(
     pit_volume_bbl). No scoring, no deployment call.
 
     ``well`` is GUY-001 through GUY-004. ``as_of`` is an optional ISO 8601 UTC
-    timestamp; omit for the latest. ``channels`` is an optional subset; omit or
+    timestamp; omit for the step on screen. ``channels`` is an optional subset; omit or
     pass empty for all six. Returns the resolved as_of, the rows, the current
     (newest) reading, and the cumulative pit change across the window (severity,
     not detection).
     """
-    resolved, rows, current, cumulative = telemetry_window(well, as_of, channels)
+    resolved, rows, current, cumulative = telemetry_window(
+        well, as_of or _on_screen(well), channels
+    )
     return {
         "as_of": resolved,
         "rows": rows,
@@ -228,7 +235,7 @@ def get_ops_log(
     THIS - it is how you tell a commanded operation from a formation event.
 
     ``well`` is GUY-001 through GUY-004. ``as_of`` is an optional ISO 8601 UTC
-    timestamp; omit for the latest. ``lookback_minutes`` defaults to 15 and stays
+    timestamp; omit for the step on screen. ``lookback_minutes`` defaults to 15 and stays
     wider than the scoring window on purpose so an operation already under way is
     visible.
 
@@ -238,7 +245,9 @@ def get_ops_log(
     could account for a flow or pit change) and stale_explanatory (same types,
     finished before as_of - history, not a cause) as SEPARATE lists.
     """
-    entries, explanatory, stale_explanatory = ops_log(well, as_of, lookback_minutes)
+    entries, explanatory, stale_explanatory = ops_log(
+        well, as_of or _on_screen(well), lookback_minutes
+    )
     return {
         "entries": entries,
         "explanatory": explanatory,

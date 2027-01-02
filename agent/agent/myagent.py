@@ -136,7 +136,7 @@ two or three sentences. The screen already shows the readings, so do not render 
 WHEN THE OPERATOR NAMES A TIME ("at 00:31", "ten minutes ago"), resolve it to an ISO 8601
 UTC timestamp yourself - the data runs 2026-03-01T00:00:00Z to 00:59:55Z at 5 s steps, so
 it is calendar arithmetic, not a measurement. Pass it as `as_of`. No time named means omit
-`as_of` and get the latest reading.
+`as_of` and get the step on screen.
 
 THE EARLIEST SCORABLE `as_of` IS 2026-03-01T00:02:00Z. Anything earlier returns an error
 naming it - never a low-confidence guess.
