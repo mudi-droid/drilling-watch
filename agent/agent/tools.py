@@ -126,12 +126,20 @@ def get_fleet_status(as_of: str | None = None) -> dict[str, Any]:
     incident, state word, the key channels, the static map position, and the Phase 2
     fields: step, playhead, acknowledged, requires_assessment, and decision, which is
     what the operator chose for that well or null, and earlier_decision, what they chose
-    at an earlier step when it no longer holds (all computed in code).
+    at an earlier step when it no longer holds (all computed in code). ``on_screen`` is
+    false when ``as_of`` names another moment; decisions are left out then, and the
+    screen stays where it is.
     """
     # No explicit as_of means "the frame on screen": resolve it from the playhead
     # step rather than the latest row. An explicit as_of still overrides for the
     # time-travel questions Phase 1 answered.
     step = current_step()
+    # A question can name the very moment on screen. That's still the frame on screen.
+    first_well = next(iter(WELL_POSITIONS))
+    if as_of is not None and (
+        scoring_window(first_well, as_of)[0] == as_of_for_step(first_well, step)
+    ):
+        as_of = None
     fleet: list[dict[str, Any]] = []
     windows: dict[str, list[dict[str, str]]] = {}
     for well in WELL_POSITIONS:
@@ -179,7 +187,7 @@ def get_fleet_status(as_of: str | None = None) -> dict[str, Any]:
             if as_of is None and decision is None and entry["requires_assessment"]
             else None
         )
-    return {"fleet": fleet}
+    return {"fleet": fleet, "on_screen": as_of is None}
 
 
 @tool

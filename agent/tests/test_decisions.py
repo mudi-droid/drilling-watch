@@ -141,6 +141,31 @@ def test_fleet_status_carries_the_decision(monkeypatch: pytest.MonkeyPatch):
     assert fleet["GUY-001"]["decision"] is None
 
 
+@pytest.mark.parametrize(
+    ("as_of", "on_screen"),
+    [("2026-03-01T00:38:40Z", True), ("2026-03-01T00:31:00Z", False)],
+)
+def test_naming_the_time_on_screen_keeps_the_decision(
+    monkeypatch: pytest.MonkeyPatch, as_of: str, on_screen: bool
+):
+    from agent import tools
+
+    monkeypatch.setattr(tools, "score", lambda well, _: 0.99)
+    _at(11)
+    tools.get_fleet_status.invoke({})
+    _press("[[DECISION:shut_in:GUY-004:11]]")
+    result = tools.get_fleet_status.invoke({"as_of": as_of})
+    fleet = {w["well"]: w for w in result["fleet"]}
+
+    assert result["on_screen"] is on_screen
+    assert (fleet["GUY-004"]["decision"] is not None) is on_screen
+    # Either way, the saved decision is untouched.
+    assert playhead.standing_decision("GUY-004", 11) == {
+        "choice": "shut_in",
+        "step": 11,
+    }
+
+
 def _walk(monkeypatch: pytest.MonkeyPatch, well: str, choice: str, steps: range):
     """Decide on ``well`` at the first step, then read the fleet at each later one."""
     from agent import tools
