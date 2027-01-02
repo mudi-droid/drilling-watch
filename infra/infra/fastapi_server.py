@@ -26,7 +26,7 @@ from datarobot_pulumi_utils.schema.apps import (
 )
 from datarobot_pulumi_utils.schema.exec_envs import RuntimeEnvironments
 
-from . import project_dir, use_case
+from . import project_dir, renamed_from, use_case
 from .agent import agent_app_runtime_parameters
 from .frontend_web import frontend_web
 from .llm import app_runtime_parameters as llm_app_runtime_parameters
@@ -201,15 +201,21 @@ def get_fastapi_server_app_files(
 # Start of Pulumi settings and application infrastructure
 pulumi.export("SESSION_SECRET_KEY", pulumi.Output.secret(session_secret_key))
 session_secret_cred = pulumi_datarobot.ApiTokenCredential(
-    f"Agentic Application Starter Session Secret Key [{PROJECT_NAME}]",
+    f"Drilling Watch Session Secret Key [{PROJECT_NAME}]",
     args=pulumi_datarobot.ApiTokenCredentialArgs(
         api_token=str(session_secret_key),
+    ),
+    opts=renamed_from(
+        f"Agentic Application Starter Session Secret Key [{PROJECT_NAME}]"
     ),
 )
 fastapi_server_app_env_name: str = "DATAROBOT_APPLICATION_ID"
 fastapi_server_application_path = project_dir.parent / "fastapi_server"
 
-fastapi_server_app_resource_name: str = f"Agentic Application Starter [{PROJECT_NAME}]"
+fastapi_server_app_resource_name: str = f"Drilling Watch [{PROJECT_NAME}]"
+fastapi_server_app_old_resource_name: str = (
+    f"Agentic Application Starter [{PROJECT_NAME}]"
+)
 fastapi_server_app_source_args = ApplicationSourceArgs(
     resource_name=fastapi_server_app_resource_name,
     base_environment_id=RuntimeEnvironments.PYTHON_312_APPLICATION_BASE.value.id,
@@ -247,6 +253,7 @@ fastapi_server_app_source = pulumi_datarobot.ApplicationSource(
         resource_label=CustomAppResourceBundles.CPU_XL.value.id,
     ),
     required_key_scope_level=required_key_scope_level,
+    opts=renamed_from(fastapi_server_app_old_resource_name),
     **fastapi_server_app_source_args,
 )
 
@@ -257,12 +264,14 @@ fastapi_server_app = pulumi_datarobot.CustomApplication(
     allow_auto_stopping=True,
     resources=fastapi_server_app_source.id.apply(create_resources_args),
     required_key_scope_level=fastapi_server_app_source.required_key_scope_level,
-    opts=pulumi.ResourceOptions(depends_on=[fastapi_server_app_source]),
+    opts=renamed_from(
+        fastapi_server_app_old_resource_name, depends_on=[fastapi_server_app_source]
+    ),
 )
 
 pulumi.export(fastapi_server_app_env_name, fastapi_server_app.id)
 pulumi.export(
-    f"Agentic Starter [{PROJECT_NAME}]",
+    f"Drilling Watch [{PROJECT_NAME}]",
     fastapi_server_app.application_url,
 )
 
@@ -275,8 +284,9 @@ database_uri = os.environ.get(
 pulumi.export("DATABASE_URI", pulumi.Output.secret(database_uri))
 
 database_uri_cred = pulumi_datarobot.ApiTokenCredential(
-    f"Agentic Application Starter Database URI [{PROJECT_NAME}]",
+    f"Drilling Watch Database URI [{PROJECT_NAME}]",
     args=pulumi_datarobot.ApiTokenCredentialArgs(
         api_token=str(database_uri),
     ),
+    opts=renamed_from(f"Agentic Application Starter Database URI [{PROJECT_NAME}]"),
 )

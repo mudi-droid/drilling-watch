@@ -104,6 +104,9 @@ __all__ = [
 
 agent_application_name: str = "agent"
 agent_asset_name: str = f"[{PROJECT_NAME}] [agent]"
+# What people see in DataRobot. The names above identify each resource to Pulumi, which
+# would delete and recreate one that changed.
+agent_display_name: str = f"Drilling Watch Agent [{PROJECT_NAME}]"
 agent_application_path = project_dir.parent / "agent"
 
 
@@ -439,7 +442,7 @@ else:
         )
         agent_execution_environment = pulumi_datarobot.ExecutionEnvironment(
             resource_name=agent_asset_name + " Execution Environment",
-            name=agent_asset_name + " Execution Environment",
+            name=agent_display_name + " Execution Environment",
             description="Execution Environment for " + agent_asset_name,
             programming_language="python",
             docker_image=os.path.join(
@@ -451,7 +454,7 @@ else:
         pulumi.info("Using docker_context folder to compile the execution environment")
         agent_execution_environment = pulumi_datarobot.ExecutionEnvironment(
             resource_name=agent_asset_name + " Execution Environment",
-            name=agent_asset_name + " Execution Environment",
+            name=agent_display_name + " Execution Environment",
             description="Execution Environment for " + agent_asset_name,
             programming_language="python",
             docker_context_path=os.path.join(
@@ -553,7 +556,7 @@ agent_custom_model_files = get_custom_model_files(
 
 agent_custom_model = pulumi_datarobot.CustomModel(
     resource_name=agent_asset_name + " Custom Model",
-    name=agent_asset_name + " Custom Model",
+    name=agent_display_name + " Custom Model",
     base_environment_id=agent_execution_environment.id,
     base_environment_version_id=agent_execution_environment.version_id,
     target_type="AgenticWorkflow",
@@ -574,7 +577,7 @@ agent_custom_model_endpoint = agent_custom_model.id.apply(
 )
 
 agent_playground = pulumi_datarobot.Playground(
-    name=agent_asset_name + " Agentic Playground",
+    name=agent_display_name + " Agentic Playground",
     resource_name=agent_asset_name + " Agentic Playground",
     description="Experimentation Playground for " + agent_asset_name,
     use_case_id=use_case.id,
@@ -582,7 +585,7 @@ agent_playground = pulumi_datarobot.Playground(
 )
 
 agent_blueprint = pulumi_datarobot.LlmBlueprint(
-    name=agent_asset_name + " LLM Blueprint",
+    name=agent_display_name + " LLM Blueprint",
     resource_name=agent_asset_name + " LLM Blueprint",
     playground_id=agent_playground.id,
     llm_id="chat-interface-custom-model",
@@ -630,19 +633,19 @@ if os.environ.get("AGENT_DEPLOY") != "0":
     else:
         agent_prediction_environment = pulumi_datarobot.PredictionEnvironment(
             resource_name=agent_asset_name + " Prediction Environment",
-            name=agent_asset_name + " Prediction Environment",
+            name=agent_display_name + " Prediction Environment",
             platform=dr.enums.PredictionEnvironmentPlatform.DATAROBOT_SERVERLESS,
             opts=pulumi.ResourceOptions(retain_on_delete=False),
         )
 
     agent_registered_model_args = RegisteredModelArgs(
         resource_name=agent_asset_name + " Registered Model",
-        name=agent_asset_name + " Registered Model",
+        name=agent_display_name + " Registered Model",
     )
 
     agent_deployment_args = DeploymentArgs(
         resource_name=agent_asset_name + " Deployment",
-        label=agent_asset_name + " Deployment",
+        label=agent_display_name + " Deployment",
         association_id_settings=pulumi_datarobot.DeploymentAssociationIdSettingsArgs(
             column_names=["association_id"],
             auto_generate_id=False,

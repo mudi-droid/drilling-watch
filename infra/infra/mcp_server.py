@@ -106,6 +106,9 @@ __all__ = [
 ]
 
 mcp_server_asset_name: str = f"[{PROJECT_NAME}] [mcp_server]"
+# What people see in DataRobot. The name above identifies each resource to Pulumi, which
+# would delete and recreate one that changed.
+mcp_server_display_name: str = f"Drilling Watch Tools [{PROJECT_NAME}]"
 
 deployments_application_path = project_dir.parent / "mcp_server"
 
@@ -180,7 +183,7 @@ else:
     pulumi.info("Using docker folder to compile the execution environment")
     execution_environment = pulumi_datarobot.ExecutionEnvironment(
         resource_name=mcp_server_asset_name + " Execution Environment",
-        name=mcp_server_asset_name,
+        name=mcp_server_display_name,
         description="Execution environment for MCP server",
         programming_language="python",
         use_cases=["customModel"],
@@ -415,7 +418,7 @@ else:
 
 custom_model = pulumi_datarobot.CustomModel(
     resource_name=mcp_server_asset_name + " Custom Model",
-    name=mcp_server_asset_name,
+    name=mcp_server_display_name,
     description="MCP server",
     language="python",
     base_environment_id=execution_environment.id,
@@ -437,7 +440,7 @@ custom_model = pulumi_datarobot.CustomModel(
 # Register the custom model so it can be deployed
 registerd_model = pulumi_datarobot.RegisteredModel(
     resource_name=mcp_server_asset_name + " Registered Model",
-    name=mcp_server_asset_name,
+    name=mcp_server_display_name,
     custom_model_version_id=custom_model.version_id,
     use_case_ids=[use_case.id],
 )
@@ -455,7 +458,7 @@ if prediction_environment_id := os.environ.get(
 else:
     base_prediction_environment = pulumi_datarobot.PredictionEnvironment(
         resource_name=mcp_server_asset_name + " Prediction Environment",
-        name=mcp_server_asset_name,
+        name=mcp_server_display_name,
         platform=dr.enums.PredictionEnvironmentPlatform.DATAROBOT_SERVERLESS,
         opts=pulumi.ResourceOptions(retain_on_delete=False),
     )
@@ -463,7 +466,7 @@ else:
 # Deploy the registered custom model
 deployment = pulumi_datarobot.Deployment(
     resource_name=mcp_server_asset_name + " Deployment",
-    label=mcp_server_asset_name,
+    label=mcp_server_display_name,
     use_case_ids=[use_case.id],
     registered_model_version_id=registerd_model.version_id,
     prediction_environment_id=base_prediction_environment.id,
