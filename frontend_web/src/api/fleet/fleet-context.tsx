@@ -94,6 +94,12 @@ export function FleetProvider({ children }: PropsWithChildren) {
     if (!parsed.fleet || parsed.fleet.length === 0) {
       return;
     }
+    // A question about another moment never changes the screen. Its result carries no
+    // decisions, so showing it would put a decided well back to waiting.
+    if (parsed.on_screen === false) {
+      sawFleetThisRun.current = true;
+      return;
+    }
     const next = parsed.fleet;
     const nextStep = next[0]?.step ?? 0;
     // Moving to a different frame invalidates every panel scoped to the old one.

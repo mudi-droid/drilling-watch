@@ -56,6 +56,8 @@ export interface EarlierDecision extends StandingDecision {
 
 export interface FleetStatusResult {
   fleet?: FleetWell[];
+  // False when the question named another moment. Absent in older chats.
+  on_screen?: boolean;
   error?: string;
 }
 
