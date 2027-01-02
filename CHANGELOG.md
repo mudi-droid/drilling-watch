@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The council's verdict is now a card in the chat
   - Added `GET /api/v1/readings`, and removed Leaflet
 - Questions about one well that name no time now read the step on screen. They read the end of the hour before, so the answer could disagree with the chart
+- Opening the app before its server is ready no longer makes the charts disappear after the first reading
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
 - Kept request headers and cookies out of traces and logs
 - Pinned every package. Each part's direct dependencies now name one exact version, and the lock files pin everything beneath them
