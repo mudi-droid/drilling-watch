@@ -80,6 +80,7 @@ EXCLUDE_PATTERNS = [
         r".*\.pytest_cache/.*",
         r".*\.uv/.*",
         r".*docker_context/.*",
+        r".*\.drilling_state\..*",
         r".*\.env(?:\.[A-Za-z0-9_-]+)*$",
     ]
 ]

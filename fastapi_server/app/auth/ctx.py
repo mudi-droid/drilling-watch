@@ -298,6 +298,23 @@ def get_auth_ctx_header(
     return {AUTH_CTX_HEADER: jwt_token}
 
 
+def _with_stable_user_id(auth_ctx: AuthCtx[Metadata]) -> AuthCtx[Metadata]:
+    """
+    Name the user by their DataRobot identity instead of the app's own user number.
+
+    The agent keeps a workflow in memory for each user id, along with the headers of that
+    user's first request. The app's numbers start again when its database is recreated, and
+    a new user 1 would then be served as the previous user 1.
+    """
+    for provider in (ProviderType.DATAROBOT_USER, ProviderType.EXTERNAL_EMAIL):
+        for identity in auth_ctx.identities:
+            if identity.provider_type == provider.value:
+                user_id = f"{provider.value}:{identity.provider_user_id}"
+                user = auth_ctx.user.model_copy(update={"id": user_id})
+                return auth_ctx.model_copy(update={"user": user})
+    return auth_ctx
+
+
 def get_agent_headers(
     request: Request,
     auth_ctx: AuthCtx[Metadata],
@@ -319,7 +336,9 @@ def get_agent_headers(
     Returns:
         A dictionary of headers to be forwarded to the agent service.
     """
-    headers = get_auth_ctx_header(auth_ctx, session_secret_key, algorithm)
+    headers = get_auth_ctx_header(
+        _with_stable_user_id(auth_ctx), session_secret_key, algorithm
+    )
 
     if api_key := request.headers.get(VISITOR_SCOPED_API_KEY_HEADER):
         headers[VISITOR_SCOPED_API_KEY_HEADER] = api_key

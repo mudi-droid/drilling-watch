@@ -40,7 +40,7 @@ const TOOL_LABELS: Record<string, string> = {
   get_well_telemetry: 'read the telemetry',
   get_ops_log: 'read the operations log',
   assess_incident: 'asked the council',
-  acknowledge_incident: 'recorded that you’ve seen it',
+  acknowledge_incident: 'recorded that you saw it',
   reset_fleet: 'reset the hour',
 };
 
