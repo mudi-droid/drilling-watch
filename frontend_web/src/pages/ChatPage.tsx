@@ -189,7 +189,9 @@ export const ChatPage: React.FC = () => {
     return null;
   }
 
-  if (isLoadingChats) {
+  // Only before there is a chat to show. If the first load of the list failed, it loads
+  // again after a question, and swapping the page out then would drop the readings.
+  if (isLoadingChats && !hasChat) {
     return (
       <div className="flex w-full flex-1 flex-col space-y-4 p-4">
         <Skeleton className="h-20 w-full" />

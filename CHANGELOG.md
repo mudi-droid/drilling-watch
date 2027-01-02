@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased Changes
 - Drilling Watch: replaced the single dashboard with two screens that share one chat
+  - Each signed-in person now has their own clock and decisions, so one person's reset or approval no longer changes the app for everyone
   - Wells: a strip chart of one well's last 15 minutes (flow in and out, standpipe pressure, pit volume, gas) with the operations log drawn on it, and a tab for each well
   - Map: where the wells are, each with its state and decision
   - Approve buttons for shut-in, flow check or no action, pinned above the question box; the agent records each decision and refuses one made for an earlier step
@@ -14,9 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The council's verdict is now a card in the chat
   - Added `GET /api/v1/readings`, and removed Leaflet
 - Questions about one well that name no time now read the step on screen. They read the end of the hour before, so the answer could disagree with the chart
-- Traces from a local run now reach the Use Case without editing `.env`. They were refused with a 401
+- Opening the app before its server is ready no longer makes the charts disappear after the first reading
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
 - Kept request headers and cookies out of traces and logs
+- Traces from a local run now reach the Use Case without editing `.env`. They were refused with a 401
 - Pinned every package. Each part's direct dependencies now name one exact version, and the lock files pin everything beneath them
   - Held `opentelemetry-sdk` at 1.45.3 in `mcp_server`. Version 1.46 removed a class the MCP server imports, so the app failed to start on a fresh install
   - Brought the `mcp_server`, `core` and `infra` lock files up to date
@@ -24,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Pinned `uv`, `pipx` and `datarobot_early_access`, which setup installs outside the lock files
   - Moved the DataRobot Pulumi plugin to 0.14.7, to match the locked `pulumi-datarobot`
   - Added a CI check that fails when a lock file no longer matches its `pyproject.toml`
+- Added `handover_note_spec.md`, a short spec for building a shift handover note with a coding assistant
+- Deploys no longer include the saved step and decisions, so a new deployment starts at the beginning of the hour
 
 ## 11.9.2
 - Upgraded `agent` component from 11.9.0 to 11.9.2
