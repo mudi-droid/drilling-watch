@@ -61,12 +61,13 @@ def translate_messages(
     for message in sorted_messages:
         sorted_tool_calls = sorted(message.tool_calls, key=lambda tc: tc.created_at)
         if for_agent:
-            sorted_tool_calls = [tc for tc in sorted_tool_calls if _usable(tc, seen)]
-            if (
-                message.role == Role.ASSISTANT.value
-                and not message.content
-                and not sorted_tool_calls
-            ):
+            from_assistant = message.role == Role.ASSISTANT.value
+            # Only the assistant's messages carry their calls. On any other message the
+            # result would be sent without its call, which the model refuses.
+            sorted_tool_calls = [
+                tc for tc in sorted_tool_calls if from_assistant and _usable(tc, seen)
+            ]
+            if from_assistant and not message.content and not sorted_tool_calls:
                 continue
 
         out: BaseMessage
