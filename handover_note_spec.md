@@ -64,7 +64,8 @@ three-sentence limit.
 
 ### 3. Name the tool in the chat
 
-In `frontend_web/src/components/custom/WatcherMessages.tsx`, add this line to `TOOL_LABELS`:
+In `frontend_web/src/components/custom/WatcherMessages.tsx`, add this line to
+`TOOL_LABELS`, right after `get_fleet_status`. Leave the other lines as they are.
 
 ```ts
   get_shift_handover: 'gathered the handover',
@@ -72,7 +73,13 @@ In `frontend_web/src/components/custom/WatcherMessages.tsx`, add this line to `T
 
 ## Check it
 
-Run `dr task run agent:test`. All tests should still pass.
+Run both of these. They should pass, and the second catches mistakes that would leave the
+page blank:
+
+```bash
+dr task run agent:test
+dr task run frontend_web:lint-check
+```
 
 Then tell the operator to restart the app so the agent loads the new tool: press Ctrl+C in
 the terminal running it, then run `dr run dev` again. After that, try this in the app:
