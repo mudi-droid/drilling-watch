@@ -39,6 +39,7 @@ const TOOL_LABELS: Record<string, string> = {
   score_well: 'scored a well',
   get_well_telemetry: 'read the telemetry',
   get_ops_log: 'read the operations log',
+  get_shift_handover: 'gathered the handover',
   assess_incident: 'asked the council',
   acknowledge_incident: 'recorded that you’ve seen it',
   reset_fleet: 'reset the hour',

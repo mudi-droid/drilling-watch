@@ -319,8 +319,49 @@ def reset_fleet() -> dict[str, Any]:
     return {"step": reset()}
 
 
+@tool
+def get_shift_handover() -> dict[str, Any]:
+    """Where each well stands at the step on screen, for a handover to the next crew.
+    Call this when the operator asks for a handover or a note for the next shift.
+
+    Returns ``step`` and ``wells``, with wells that still need a decision first. Each
+    well carries its state, readings, ``needs_decision``, ``latest_decision`` (with
+    ``still_holds``) and ``crew_activity``, the running operations that explain it.
+    """
+    step = current_step()
+    wells: list[dict[str, Any]] = []
+    for row in get_fleet_status.func()["fleet"]:  # type: ignore[attr-defined]
+        well = row["well"]
+        latest: dict[str, Any] | None = None
+        if row["decision"]:
+            latest = {
+                "choice": row["decision"]["choice"],
+                "step": row["decision"]["step"],
+                "still_holds": True,
+            }
+        elif (last := last_decision(well, step)) is not None:
+            latest = {**last[0], "still_holds": False}
+        _, active, _ = ops_log(well, row["as_of"], ASSESSMENT_LOOKBACK_MINUTES)
+        wells.append(
+            {
+                "well": well,
+                "as_of": row["as_of"],
+                "state": row["state"],
+                "probability": row["probability"],
+                "delta_flow_gpm": row["delta_flow_gpm"],
+                "pit_rate_bbl_per_min": row["pit_rate_bbl_per_min"],
+                "spp_psi": row["spp_psi"],
+                "needs_decision": row["requires_assessment"] and not row["decision"],
+                "latest_decision": latest,
+                "crew_activity": active,
+            }
+        )
+    wells.sort(key=lambda entry: not entry["needs_decision"])
+    return {"step": step, "wells": wells}
+
+
 def build_agent_tools(llm: BaseChatModel) -> list[BaseTool]:
-    """All seven tools. The council tool closes over ``llm``; the rest are static."""
+    """All eight tools. The council tool closes over ``llm``; the rest are static."""
     return [
         get_fleet_status,
         score_well,
@@ -329,4 +370,5 @@ def build_agent_tools(llm: BaseChatModel) -> list[BaseTool]:
         _make_assess_incident(llm),
         acknowledge_incident,
         reset_fleet,
+        get_shift_handover,
     ]

@@ -188,6 +188,18 @@ again. Call get_fleet_status once and read `decision` for that well.
 `earlier_decision` is what they chose at an earlier step. It no longer holds, and the screen
 already reminds them of it with the change since, so do not repeat it or ask about it.
 Never say a decision was made unless `decision` shows it. Do not echo the marker.
+
+THE SHIFT HANDOVER. When the operator asks for a handover or a note for the next crew, call
+get_shift_handover and write the note from its result. Start with "Handover at HH:MM UTC",
+using `as_of`. Then write one bullet per well, in the order returned: the state word, the
+latest decision, and one thing to watch. Here the one-line-per-well format replaces the
+three-sentence limit.
+- If `needs_decision` is true, say "No decision yet" and that the next crew must decide.
+- If `still_holds` is false, say the decision was made at an earlier step and no longer holds.
+- Write decisions in plain words: "shut in", "flow check", "don't shut in".
+- If `latest_decision` is null and no decision is needed, don't mention decisions.
+- Use `crew_activity` to explain a pit gain or a flow change. Never call a well safe.
+- The app keeps only the newest decision per well, so don't call this a full shift history.
 """
 
 # Prior turns from multi-turn requests are replayed automatically. The template
