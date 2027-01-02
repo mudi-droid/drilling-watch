@@ -24,7 +24,7 @@ vars:
       if [ -n "${PULUMI_DATAROBOT_PLUGIN_VERSION:-}" ]; then
         echo "${PULUMI_DATAROBOT_PLUGIN_VERSION}"
       else
-        echo "v0.10.43"
+        echo "v0.14.7"
       fi
 
   PULUMI_DATAROBOT_DEFAULT_URL:
@@ -35,7 +35,7 @@ vars:
       if [ -n "${PULUMI_DATAROBOT_DEFAULT_URL:-}" ]; then
         echo "${PULUMI_DATAROBOT_DEFAULT_URL}"
       else
-        echo "https://github.com/datarobot-community/pulumi-datarobot/releases/download/v0.10.43"
+        echo "https://github.com/datarobot-community/pulumi-datarobot/releases/download/v0.14.7"
       fi
 
 tasks:
@@ -145,7 +145,7 @@ tasks:
     desc: "🔧 Install dependencies"
     cmds:
       - echo "🔧 Installing dependencies.."
-      - "{{.UV_CMD}} sync --all-extras --dev"
+      - "{{.UV_CMD}} sync --locked --all-extras --dev"
 
   uninstall:
     desc: "🔧 Uninstall dependencies"
@@ -310,6 +310,6 @@ tasks:
         fi
         rm -rf .coverage .coverage.xml coverage.xml htmlcov
         echo "Running unit tests"
-        {{.UV_CMD}} sync --all-extras && {{.UV_CMD}} run pytest {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}{{.TEST_PATH}}{{end}} \
+        {{.UV_CMD}} sync --locked --all-extras && {{.UV_CMD}} run pytest {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}{{.TEST_PATH}}{{end}} \
           --cov=infra --cov-report=xml --cov-report=html --cov-report=term-missing -s -vv
     silent: true

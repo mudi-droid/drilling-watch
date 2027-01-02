@@ -10,7 +10,7 @@ repos:
     hooks:
       - id: pytest-and-coverage
         name: test-and-coverage
-        entry: bash -c 'uv sync --all-extras && uv run pytest ./app/tests/ -v --ignore=app/tests/ete'
+        entry: bash -c 'uv sync --locked --all-extras && uv run pytest ./app/tests/ -v --ignore=app/tests/ete'
         language: system
         pass_filenames: false
         always_run: true

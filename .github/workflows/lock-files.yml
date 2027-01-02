@@ -1,0 +1,31 @@
+---
+name: Lock files
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lock-check:
+    name: "uv.lock: ${{ matrix.project }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ["agent", "core", "fastapi_server", "infra", "mcp_server", "docs/.bin"]
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v7
+
+      # A stale lock file makes every fresh install pick its own versions.
+      - name: Check uv.lock matches pyproject.toml
+        working-directory: ${{ matrix.project }}
+        run: uv lock --check

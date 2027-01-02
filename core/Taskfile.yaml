@@ -15,7 +15,7 @@ tasks:
     desc: "🔧 Install dependencies"
     cmds:
       - echo "🔧 Installing dependencies.."
-      - "{{.UV_CMD}} sync --all-extras --dev"
+      - "{{.UV_CMD}} sync --locked --all-extras --dev"
   uninstall:
     desc: "🔧 Uninstall dependencies"
     cmds:

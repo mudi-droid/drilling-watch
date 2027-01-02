@@ -13,7 +13,7 @@ USER vscode
 ENV PATH="/home/vscode/.local/bin:${PATH}"
 
 # Install uv (Python package manager)
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh && uv tool install pre-commit
+RUN curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh && uv tool install pre-commit==4.7.0
 
 # Install Task (Taskfile runner)
 RUN sh -c "$(curl --location https://taskfile.dev/install.sh)" -- -d -b /home/vscode/.local/bin
