@@ -19,9 +19,11 @@ own first message.
     playhead 24 + step * 40, clamped to the last row of the data
     as_of    the timestamp of row ``playhead`` for a well
 
-ONE COUNTER PER APP INSTANCE. It is persisted to a file INSIDE the project (not
+ONE COUNTER PER PERSON. Each signed-in user has their own file INSIDE the project (not
 keyed on the AG-UI thread_id, which the frontend mints fresh on every request, and
 not on a shared path like /tmp where two builds would drive the same playhead).
+The files live on the running copy's disk: its workers share them, a second replica
+does not, and a redeploy or restart starts everyone at step 0.
 Acknowledgements, the operator's decisions and the incidents seen at each step live
 alongside the step in the same file, cleared by reset.
 """
@@ -35,6 +37,7 @@ from pathlib import Path
 from typing import Iterator, Mapping, TypedDict
 
 from agent.data_access import row_timestamp_at, telemetry_length
+from agent.operator_id import current_operator
 from agent.physics import WELL_IDS
 
 # The model needs 24 rows of history, so the earliest scorable row is index 24.
@@ -104,14 +107,17 @@ class PlayheadState(TypedDict):
 
 
 def _state_path() -> Path:
-    """Where the playhead and acknowledgements persist. Derived from the project so
+    """Where this person's playhead and decisions persist. Derived from the project so
     two builds on one machine do not share a playhead. Overridable with
-    DRILLING_STATE_PATH; defaults to ``.drilling_state.json`` inside the package.
+    DRILLING_STATE_PATH; defaults to ``.drilling_state.json`` inside the package. A
+    signed-in user's id goes before the suffix: ``.drilling_state.<id>.json``.
     """
     override = os.environ.get("DRILLING_STATE_PATH")
-    if override:
-        return Path(override)
-    return Path(__file__).parent / ".drilling_state.json"
+    path = (
+        Path(override) if override else Path(__file__).parent / ".drilling_state.json"
+    )
+    operator = current_operator()
+    return path.with_suffix(f".{operator}{path.suffix}") if operator else path
 
 
 def _lock_path() -> Path:
