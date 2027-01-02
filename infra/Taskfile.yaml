@@ -124,7 +124,7 @@ tasks:
       - task: pulumi-datarobot-plugin-check
       - echo "🔨 Deploying the backend infrastructure.."
       - |
-        export PULUMI_SKIP_UPDATE_CHECK=1 && {{.UV_CMD}} run pulumi up -y \
+        export PULUMI_SKIP_UPDATE_CHECK=1 && {{.UV_CMD}} run python ../core/with_private_key.py pulumi up -y \
           --target "**datarobot:index/useCase:UseCase**"
   dev:
     silent: true
@@ -200,7 +200,7 @@ tasks:
     cmds:
       - task: pulumi-datarobot-plugin-check
       - echo "🔨 Deploying the infrastructure.."
-      - "{{.UV_CMD}} run pulumi up {{.CLI_ARGS}}"
+      - "{{.UV_CMD}} run python ../core/with_private_key.py pulumi up {{.CLI_ARGS}}"
 
   up-yes:
     silent: true
@@ -210,7 +210,7 @@ tasks:
     cmds:
       - task: pulumi-datarobot-plugin-check
       - echo "🔨 Deploying the infrastructure (non-interactive).."
-      - "{{.UV_CMD}} run pulumi up -y {{.CLI_ARGS}}"
+      - "{{.UV_CMD}} run python ../core/with_private_key.py pulumi up -y {{.CLI_ARGS}}"
 
   refresh:
     silent: true
@@ -286,7 +286,7 @@ tasks:
       - task: pulumi-datarobot-plugin-check
       - echo "🔨 Deploying the backend infrastructure.."
       - |
-        export PULUMI_SKIP_UPDATE_CHECK=1 && {{.UV_CMD}} run pulumi up -y \
+        export PULUMI_SKIP_UPDATE_CHECK=1 && {{.UV_CMD}} run python ../core/with_private_key.py pulumi up -y \
           --target 'urn:pulumi:*::*::custom:datarobot:CustomModelDeployment::*' \
           --target 'urn:pulumi:*::*::datarobot:index/deployment:Deployment::*LLM Blueprint Deployment*' \
           --target 'urn:pulumi:*::*::datarobot:index/predictionEnvironment:PredictionEnvironment::*' \

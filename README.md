@@ -325,12 +325,12 @@ Outputs:
     Agent Execution Environment ID [apptest] [agent]  : "680fe4949604e9eba46b1775"
     Agent Playground URL [apptest] [agent]            : "https://datarobot.com/usecases/69331e4c3be0efe3b95a7be0/agentic-playgrounds/69331e4d1c036307186c9b16/comparison/chats"
     Agentic Starter [apptest]             : "https://datarobot.com/custom_applications/6933204a9e21e9b59b5a7bee/"
-    DATABASE_URI                                      : "sqlite+aiosqlite:////tmp/agent_app/.data/agent_app.db"
+    DATABASE_URI                                      : [secret]
     DATAROBOT_APPLICATION_ID                          : "6933204a9e21e9b59b5a7bee"
     DATAROBOT_OAUTH_PROVIDERS                         : (json) []
 
     LLM_DEFAULT_MODEL                                 : "azure/gpt-4o-2024-11-20"
-    SESSION_SECRET_KEY                                : "secretkey123"
+    SESSION_SECRET_KEY                                : [secret]
     USE_DATAROBOT_LLM_GATEWAY                         : "1"
     [apptest] [mcp_server] Custom Model Id            : "69331eebb49131d3d5430ac7"
     [apptest] [mcp_server] Deployment Id              : "69331f1f30548f83b668d9dc"

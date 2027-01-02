@@ -16,12 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `GET /api/v1/readings`, and removed Leaflet
 - Questions about one well that name no time now read the step on screen. They read the end of the hour before, so the answer could disagree with the chart
 - The deployed app no longer moves the chat database to and from storage around every read and write, which made each step take about a minute and could leave the chat on "Thinking". It fetches the file once and saves changes in the background
-- A chat whose last answer was cut off can be used again. Tool calls that were only partly saved are no longer sent to the model
+- A chat whose last answer was cut off can be used again. Tool calls that were only partly saved are no longer sent to the model, and neither are results that lost their call
 - An error during an answer now ends it with a message, instead of leaving the chat on "Thinking"
 - Opening the app before its server is ready no longer makes the charts disappear after the first reading
+- The first local start or deploy now replaces the public `SESSION_SECRET_KEY` from `.env.template` with a random one. A key that is already private is kept
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
 - A model call that goes quiet for 45 seconds is dropped and tried once more. If that fails too, the chat says so in plain words
 - Kept request headers and cookies out of traces and logs
+- A deploy no longer prints the session signing key or the database address
 - Traces from a local run now reach the Use Case without editing `.env`. They were refused with a 401
 - Pinned every package. Each part's direct dependencies now name one exact version, and the lock files pin everything beneath them
   - Held `opentelemetry-sdk` at 1.45.3 in `mcp_server`. Version 1.46 removed a class the MCP server imports, so the app failed to start on a fresh install

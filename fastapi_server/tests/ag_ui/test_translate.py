@@ -164,7 +164,9 @@ def test_partly_saved_tool_calls_are_not_sent_to_the_agent() -> None:
         )
 
     chat = [
-        message(Role.USER, "first"),
+        message(
+            Role.USER, "first", call("z", "get_fleet_status", "not the user's", False)
+        ),
         message(Role.ASSISTANT, "", call("a", "UNKNOWN", "lost its name", False)),
         message(
             Role.ASSISTANT,
@@ -188,4 +190,4 @@ def test_partly_saved_tool_calls_are_not_sent_to_the_agent() -> None:
         ("user", "second"),
     ]
     # The page still shows everything that was saved.
-    assert len(list(translate_messages(chat))) == 9
+    assert len(list(translate_messages(chat))) == 10

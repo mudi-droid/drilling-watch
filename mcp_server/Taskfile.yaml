@@ -31,7 +31,7 @@ tasks:
         (cd .. && DR_SKIP_PLUGIN_UPDATE_CHECK=true dr xp --plain-output) &
         DR_XP_PID=$!
         trap "kill $DR_XP_PID 2>/dev/null || true" EXIT
-        {{.UV_CMD}} run app/main.py
+        {{.UV_CMD}} run python ../core/with_private_key.py python app/main.py
     silent: true
 
   dev-background:
@@ -53,7 +53,7 @@ tasks:
         OTEL_COLLECTOR_BASE_URL=http://localhost:4318 \
         OTEL_ENTITY_ID=deployment-68924b8b51102f055bef861c \
         MCP_SERVER_PORT={{.PORT}} \
-        {{.UV_CMD}} run app/main.py &
+        {{.UV_CMD}} run python ../core/with_private_key.py python app/main.py &
       # Wait for server to be ready
       - |
         for i in {1..30}; do
