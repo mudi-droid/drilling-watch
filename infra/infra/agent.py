@@ -43,7 +43,7 @@ DEFAULT_EXECUTION_ENVIRONMENT = "Python 3.11 GenAI Agents"
 # Toggle for High Availability (HA) and Load Balancing configuration for agent deployment
 # To enable HA mode: Add ENABLE_AGENT_HA_MODE="true" to your .env file in the project root
 # When enabled: workers=5, resource_bundle=cpu.3xlarge, replicas=2, max_computes=4
-# When disabled (default): workers=2, resource_bundle=cpu.xlarge, replicas=1, max_computes=2
+# When disabled (default): workers=2, resource_bundle=cpu.xlarge, replicas=1, max_computes=1
 ENABLE_AGENT_HA_MODE = os.environ.get("ENABLE_AGENT_HA_MODE", "false").lower() == "true"
 
 # Custom Model runtime parameters (concurrency configuration)
@@ -57,8 +57,11 @@ DEFAULT_AGENT_RESOURCE_BUNDLE_ID: str = (
 )
 DEFAULT_AGENT_REPLICAS: Final[int] = 2 if ENABLE_AGENT_HA_MODE else 1
 # Agent deployment configuration (HPA autoscaling)
+# One copy, because each person's step and decisions are files on its disk (see
+# agent/agent/playhead.py). A second copy would show them a different step. HA mode runs
+# several copies, so don't turn it on without moving those files somewhere shared.
 DEFAULT_AGENT_DEPLOYMENT_MIN_COMPUTES: Final[int] = 0
-DEFAULT_AGENT_DEPLOYMENT_MAX_COMPUTES: Final[int] = 4 if ENABLE_AGENT_HA_MODE else 2
+DEFAULT_AGENT_DEPLOYMENT_MAX_COMPUTES: Final[int] = 4 if ENABLE_AGENT_HA_MODE else 1
 
 # Runtime parameters that are safe to include defaultValue in metadata
 SERVER_PARAMS_WITH_DEFAULTS: Final[set[str]] = {
