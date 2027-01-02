@@ -7,11 +7,11 @@ well stands at the step on screen: its state, the latest decision, and what to w
 
 Everything you need is in this file. Build it without asking questions, and don't deploy.
 
-## Change three files
+## What to change
 
 Change only `agent/agent/tools.py`, `agent/agent/myagent.py` and one line in
-`frontend_web/src/components/custom/WatcherMessages.tsx`. Don't touch the scoring, the
-council, or the rules for when a decision is needed. Add no packages.
+`frontend_web/src/components/custom/WatcherMessages.tsx`, and add one test. Don't touch
+the scoring, the council, or the rules for when a decision is needed. Add no packages.
 
 ### 1. Add a tool: `get_shift_handover`
 
@@ -37,8 +37,8 @@ How to fill them:
   Otherwise use `last_decision(well, step)`, which returns `(decision, continuing)` or None,
   with `still_holds` false.
 - For `crew_activity`, call `ops_log(well, as_of, ASSESSMENT_LOOKBACK_MINUTES)` with the
-  row's own `as_of`, and keep its second result. Leaving `as_of` out reads the end of the
-  hour, not the step on screen.
+  row's own `as_of`. It returns three lists: keep the second one. Leaving `as_of` out reads
+  the end of the hour, not the step on screen.
 - Put wells with `needs_decision` true first. Keep the others in their usual order.
 
 Give the tool a docstring that says when to use it, and add it to `build_agent_tools`.
@@ -69,6 +69,29 @@ In `frontend_web/src/components/custom/WatcherMessages.tsx`, add this line to
 
 ```ts
   get_shift_handover: 'gathered the handover',
+```
+
+### 4. Add a test
+
+Create `agent/tests/test_handover.py`:
+
+```python
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from agent import tools
+
+
+def test_handover(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("DRILLING_STATE_PATH", str(tmp_path / "state.json"))
+    monkeypatch.setattr(tools, "score", lambda *_: 0.02)
+    handover: Any = tools.get_shift_handover
+    result = handover.invoke({})
+    assert result["step"] == 0
+    assert len(result["wells"]) == 4
+    assert not any(well["needs_decision"] for well in result["wells"])
 ```
 
 ## Check it
