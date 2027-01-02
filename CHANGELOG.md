@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `GET /api/v1/readings`, and removed Leaflet
 - Questions about one well that name no time now read the step on screen. They read the end of the hour before, so the answer could disagree with the chart
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
+- A model call that goes quiet for 45 seconds is dropped and tried once more. If that fails too, the chat says so in plain words
 - Kept request headers and cookies out of traces and logs
 - Pinned every package. Each part's direct dependencies now name one exact version, and the lock files pin everything beneath them
   - Held `opentelemetry-sdk` at 1.45.3 in `mcp_server`. Version 1.46 removed a class the MCP server imports, so the app failed to start on a fresh install

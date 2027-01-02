@@ -1,3 +1,4 @@
+import { readableError } from '@/components/block/chat/readable-error';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuid } from 'uuid';
 import { isCancel } from 'axios';
@@ -490,7 +491,7 @@ export function useAgUiChat({
             id: uuid(),
             threadId: chatId,
             createdAt: new Date(),
-            error: params.event.message,
+            error: readableError(params.event.message),
           },
         });
       },
