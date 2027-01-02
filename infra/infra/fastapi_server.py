@@ -199,7 +199,7 @@ def get_fastapi_server_app_files(
 
 
 # Start of Pulumi settings and application infrastructure
-pulumi.export("SESSION_SECRET_KEY", session_secret_key)
+pulumi.export("SESSION_SECRET_KEY", pulumi.Output.secret(session_secret_key))
 session_secret_cred = pulumi_datarobot.ApiTokenCredential(
     f"Agentic Application Starter Session Secret Key [{PROJECT_NAME}]",
     args=pulumi_datarobot.ApiTokenCredentialArgs(
@@ -271,7 +271,8 @@ database_uri = os.environ.get(
     DATABASE_URI, "sqlite+aiosqlite:////tmp/agent_app/.data/agent_app.db"
 )
 
-pulumi.export("DATABASE_URI", database_uri)
+# A database address can hold a password.
+pulumi.export("DATABASE_URI", pulumi.Output.secret(database_uri))
 
 database_uri_cred = pulumi_datarobot.ApiTokenCredential(
     f"Agentic Application Starter Database URI [{PROJECT_NAME}]",
