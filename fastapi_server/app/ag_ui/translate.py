@@ -16,7 +16,10 @@ from typing import Iterable
 
 from ag_ui.core import AssistantMessage, BaseMessage, FunctionCall, ToolCall
 
-from app.messages import Message, Role
+from app.messages import Message, MessageToolCall, Role
+
+# What storage calls a tool when it missed the event that named it.
+UNKNOWN_TOOL = "UNKNOWN"
 
 
 class ExtendedBaseMessage(BaseMessage):
@@ -28,20 +31,43 @@ class ExtendedBaseMessage(BaseMessage):
     tool_call_id: str | None = None
 
 
-def translate_messages(messages: Iterable[Message]) -> Iterable[ExtendedBaseMessage]:
+def _usable(tool_call: MessageToolCall, seen: set[str]) -> bool:
+    """Whether the model can be shown this call again. One that lost its name, never got
+    a result or was saved twice can make it refuse the whole chat."""
+    call_id = tool_call.agui_id or str(tool_call.uuid)
+    if call_id in seen or tool_call.name == UNKNOWN_TOOL:
+        return False
+    seen.add(call_id)
+    return bool(tool_call.content) or not tool_call.in_progress
+
+
+def translate_messages(
+    messages: Iterable[Message], *, for_agent: bool = False
+) -> Iterable[ExtendedBaseMessage]:
     """
     Iterates through internal messages and transforms them to public messages.
     Order is message, then tool call results, then reasonings.
 
     Args:
         messages (Iterable[Message]): Internal message.
+        for_agent (bool): Leave out tool calls that were only partly saved, so a run
+            that was cut off doesn't break the questions after it.
 
     Returns:
         Iterable[BaseMessage]: AGUI Message
     """
     sorted_messages = sorted(messages, key=lambda m: m.created_at)
+    seen: set[str] = set()
     for message in sorted_messages:
         sorted_tool_calls = sorted(message.tool_calls, key=lambda tc: tc.created_at)
+        if for_agent:
+            sorted_tool_calls = [tc for tc in sorted_tool_calls if _usable(tc, seen)]
+            if (
+                message.role == Role.ASSISTANT.value
+                and not message.content
+                and not sorted_tool_calls
+            ):
+                continue
 
         out: BaseMessage
         if message.role == Role.ASSISTANT.value:
