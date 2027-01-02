@@ -426,7 +426,7 @@ def test_custom_model_created(monkeypatch):
     mcp_infra.pulumi_datarobot.CustomModel.assert_called_once()
     args, kwargs = mcp_infra.pulumi_datarobot.CustomModel.call_args
     assert kwargs["resource_name"] == "[unittest] [mcp_server] Custom Model"
-    assert kwargs["name"] == "[unittest] [mcp_server]"
+    assert kwargs["name"] == "Drilling Watch Tools [unittest]"
     assert kwargs["description"] == "MCP server"
     assert kwargs["language"] == "python"
     assert kwargs["base_environment_id"] == mcp_infra.execution_environment.id

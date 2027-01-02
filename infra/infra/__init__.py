@@ -17,15 +17,22 @@ Core and first Pulumi set of resources.
 
 import os
 from pathlib import Path
+from typing import Any
 
 import pulumi
 import pulumi_datarobot as datarobot
 from datarobot_pulumi_utils.pulumi import export
 from datarobot_pulumi_utils.pulumi.stack import PROJECT_NAME
 
-__all__ = ["project_dir", "use_case"]
+__all__ = ["project_dir", "renamed_from", "use_case"]
 
 project_dir = Path(__file__).parent.parent
+
+
+def renamed_from(old_name: str, **options: Any) -> pulumi.ResourceOptions:
+    """Options for a resource that had another name, so an existing stack keeps it."""
+    return pulumi.ResourceOptions(aliases=[pulumi.Alias(name=old_name)], **options)
+
 
 if use_case_id := os.environ.get("DATAROBOT_DEFAULT_USE_CASE"):
     pulumi.info(f"Using existing use case '{use_case_id}'")
@@ -36,8 +43,9 @@ if use_case_id := os.environ.get("DATAROBOT_DEFAULT_USE_CASE"):
     )
 else:
     use_case = datarobot.UseCase(
-        resource_name=f"Agentic Application Starter [{PROJECT_NAME}]",
-        description="""This application is a template for Generative AI agentic solutions""",
+        resource_name=f"Drilling Watch [{PROJECT_NAME}]",
+        description="""An agent that watches four drilling wells and says when one needs a decision""",
+        opts=renamed_from(f"Agentic Application Starter [{PROJECT_NAME}]"),
     )
 
 export("DATAROBOT_USE_CASE_ID", use_case.id)
