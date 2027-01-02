@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening the app before its server is ready no longer makes the charts disappear after the first reading
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
 - Kept request headers and cookies out of traces and logs
+- Traces from a local run now reach the Use Case without editing `.env`. They were refused with a 401
 - Pinned every package. Each part's direct dependencies now name one exact version, and the lock files pin everything beneath them
   - Held `opentelemetry-sdk` at 1.45.3 in `mcp_server`. Version 1.46 removed a class the MCP server imports, so the app failed to start on a fresh install
   - Brought the `mcp_server`, `core` and `infra` lock files up to date

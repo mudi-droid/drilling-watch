@@ -24,7 +24,10 @@ from nat.cli.register_workflow import register_per_user_function
 from nat.data_models.agent import AgentBaseConfig
 from nat.data_models.component_ref import FunctionGroupRef
 
+from agent.local_traces import name_local_traces
 from agent.trace_privacy import keep_headers_out_of_traces
+
+name_local_traces()
 
 # INSTRUMENTATION CALL IS REQUIRED TO SETUP TRACING AND TELEMETRY FOR AGENTS
 instrument()
