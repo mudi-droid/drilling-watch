@@ -914,7 +914,7 @@ class TestEnableAgentHAMode:
         assert agent_infra.DEFAULT_CUSTOM_MODEL_WORKERS == "2"
         assert agent_infra.DEFAULT_AGENT_RESOURCE_BUNDLE_ID == "cpu.xlarge"
         assert agent_infra.DEFAULT_AGENT_REPLICAS == 1
-        assert agent_infra.DEFAULT_AGENT_DEPLOYMENT_MAX_COMPUTES == 2
+        assert agent_infra.DEFAULT_AGENT_DEPLOYMENT_MAX_COMPUTES == 1
 
     def test_ha_mode_disabled_explicit_false(self, monkeypatch):
         """Test that HA mode is disabled when explicitly set to 'false'."""
@@ -929,7 +929,7 @@ class TestEnableAgentHAMode:
         assert agent_infra.DEFAULT_CUSTOM_MODEL_WORKERS == "2"
         assert agent_infra.DEFAULT_AGENT_RESOURCE_BUNDLE_ID == "cpu.xlarge"
         assert agent_infra.DEFAULT_AGENT_REPLICAS == 1
-        assert agent_infra.DEFAULT_AGENT_DEPLOYMENT_MAX_COMPUTES == 2
+        assert agent_infra.DEFAULT_AGENT_DEPLOYMENT_MAX_COMPUTES == 1
 
     def test_ha_mode_enabled(self, monkeypatch):
         """Test that HA mode is enabled when set to 'true'."""
@@ -974,7 +974,7 @@ class TestEnableAgentHAMode:
                 assert agent_infra.DEFAULT_CUSTOM_MODEL_WORKERS == "2"
                 assert agent_infra.DEFAULT_AGENT_RESOURCE_BUNDLE_ID == "cpu.xlarge"
                 assert agent_infra.DEFAULT_AGENT_REPLICAS == 1
-                assert agent_infra.DEFAULT_AGENT_DEPLOYMENT_MAX_COMPUTES == 2
+                assert agent_infra.DEFAULT_AGENT_DEPLOYMENT_MAX_COMPUTES == 1
 
 
 class TestGetCustomModelFiles:
