@@ -137,6 +137,10 @@ def pulumi_mocks(monkeypatch, tmp_path):
             return cls(val or "")
 
         @classmethod
+        def secret(cls, val):
+            return cls(val)
+
+        @classmethod
         def all(cls, *outputs):
             combined = cls(None)
 
