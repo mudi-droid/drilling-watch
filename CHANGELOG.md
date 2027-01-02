@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased Changes
 - Drilling Watch: replaced the single dashboard with two screens that share one chat
+  - Each signed-in person now has their own clock and decisions, so one person's reset or approval no longer changes the app for everyone
   - Wells: a strip chart of one well's last 15 minutes (flow in and out, standpipe pressure, pit volume, gas) with the operations log drawn on it, and a tab for each well
   - Map: where the wells are, each with its state and decision
   - Approve buttons for shut-in, flow check or no action, pinned above the question box; the agent records each decision and refuses one made for an earlier step
