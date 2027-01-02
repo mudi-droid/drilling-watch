@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An error during an answer now ends it with a message, instead of leaving the chat on "Thinking"
 - Opening the app before its server is ready no longer makes the charts disappear after the first reading
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
+- A model call that goes quiet for 45 seconds is dropped and tried once more. If that fails too, the chat says so in plain words
 - Kept request headers and cookies out of traces and logs
 - Traces from a local run now reach the Use Case without editing `.env`. They were refused with a 401
 - Pinned every package. Each part's direct dependencies now name one exact version, and the lock files pin everything beneath them
