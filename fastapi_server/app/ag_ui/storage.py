@@ -46,7 +46,7 @@ from ag_ui.core import (
 
 from app.ag_ui.base import AGUIAgent
 from app.ag_ui.error_codes import ErrorCodes
-from app.ag_ui.translate import translate_messages
+from app.ag_ui.translate import UNKNOWN_TOOL, translate_messages
 from app.chats import Chat, ChatCreate, ChatRepository
 from app.messages import (
     Message,
@@ -204,7 +204,7 @@ class AGUIAgentWithStorage(AGUIAgent):
         existing_messages = await self._message_repo.get_chat_messages(
             existing_chat.uuid
         )
-        input.messages = list(translate_messages(existing_messages))  # type: ignore[arg-type]
+        input.messages = list(translate_messages(existing_messages, for_agent=True))  # type: ignore[arg-type]
 
         # Store chat for consumer task to access
         self._current_chat = existing_chat
@@ -760,7 +760,7 @@ class AGUIAgentWithStorage(AGUIAgent):
                     agui_id=tool_call_id,
                     message_uuid=state.active_message.uuid,
                     role=Role.TOOL.value,
-                    name=tool_call_name or "UNKNOWN",
+                    name=tool_call_name or UNKNOWN_TOOL,
                     created_at=state.current_event_timestamp,
                 )
             )
