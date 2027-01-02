@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Pinned `uv`, `pipx` and `datarobot_early_access`, which setup installs outside the lock files
   - Moved the DataRobot Pulumi plugin to 0.14.7, to match the locked `pulumi-datarobot`
   - Added a CI check that fails when a lock file no longer matches its `pyproject.toml`
+- Kept request headers and cookies out of traces and logs
 
 ## 11.9.2
 - Upgraded `agent` component from 11.9.0 to 11.9.2
