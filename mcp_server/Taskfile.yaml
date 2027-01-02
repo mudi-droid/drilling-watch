@@ -17,7 +17,7 @@ tasks:
     desc: "🔧 Install dependencies"
     cmds:
       - echo "🔧 Installing dependencies.."
-      - "{{.UV_CMD}} sync --all-extras"
+      - "{{.UV_CMD}} sync --locked --all-extras"
       - task: generate-docker-requirement-file
       - task: load-and-save-mcp-item-metadata
     silent: true
@@ -95,7 +95,7 @@ tasks:
     desc: "🧹 Run linters"
     cmds:
       - echo "🧹 Running linters.."
-      - "{{.UV_CMD}} sync --all-extras"
+      - "{{.UV_CMD}} sync --locked --all-extras"
       - "{{.UV_CMD}} run ruff format ."
       - "{{.UV_CMD}} run ruff check . --fix"
       - "{{.UV_CMD}} run mypy --pretty --exclude 'app/tests' ."
@@ -104,7 +104,7 @@ tasks:
   lint-check:
     desc: "🧹 Check whether the codebase is linted"
     cmds:
-      - "{{.UV_CMD}} sync --all-extras"
+      - "{{.UV_CMD}} sync --locked --all-extras"
       - "{{.UV_CMD}} run ruff format --check ."
       - "{{.UV_CMD}} run ruff check ."
       - "{{.UV_CMD}} run mypy --pretty --exclude 'app/tests' ."
@@ -161,7 +161,7 @@ tasks:
     cmds:
       - echo "Running integration tests"
       - >-
-        {{.UV_CMD}} sync --all-extras && {{.UV_CMD}} run pytest {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}app/tests/integration/{{end}}
+        {{.UV_CMD}} sync --locked --all-extras && {{.UV_CMD}} run pytest {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}app/tests/integration/{{end}}
         -s -vv
     silent: true
 
@@ -173,7 +173,7 @@ tasks:
       - rm -rf .coverage .coverage.xml htmlcov
       - echo "Running unit tests"
       - >-
-        {{.UV_CMD}} sync --all-extras && {{.UV_CMD}} run pytest {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}{{.TEST_PATH}}{{end}}
+        {{.UV_CMD}} sync --locked --all-extras && {{.UV_CMD}} run pytest {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}{{.TEST_PATH}}{{end}}
         --cov=app --cov-report=xml --cov-report=html --cov-report=term-missing -s -vv
     silent: true
 
@@ -208,8 +208,8 @@ tasks:
       - echo "🔨 Generating docker requirements.txt file..."
       # If the content of the requirement.txt file doesn't change, don't trigger an update
       - >-
-        {{.UV_CMD}} export --format requirements-txt --no-emit-project --project . > ./docker/requirements.txt.tmp && if !
-        cmp -s ./docker/requirements.txt.tmp ./docker/requirements.txt; then mv ./docker/requirements.txt.tmp ./docker/requirements.txt;
+        {{.UV_CMD}} export --locked --format requirements-txt --no-emit-project --project . > ./docker/requirements.txt.tmp
+        && if ! cmp -s ./docker/requirements.txt.tmp ./docker/requirements.txt; then mv ./docker/requirements.txt.tmp ./docker/requirements.txt;
         else rm ./docker/requirements.txt.tmp; fi
     silent: true
 

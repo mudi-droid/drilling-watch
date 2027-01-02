@@ -16,7 +16,7 @@ tasks:
     desc: Install documentation dependencies
     dir: ".bin"
     cmds:
-      - "{{.UV_CMD}} sync"
+      - "{{.UV_CMD}} sync --locked"
 
   build:
     desc: Compile component docs into README.md and static site
