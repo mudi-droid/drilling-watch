@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening the app before its server is ready no longer makes the charts disappear after the first reading
 - A question that names a time no longer changes the screen or hides a decision already made
 - The browser tab now says Drilling Watch
+- A deploy now names its app, use case, agent and tools server after Drilling Watch instead of the template
 - The deployed agent now runs as one copy at most, so nobody's step or decisions change when a second copy starts
 - The first local start or deploy now replaces the public `SESSION_SECRET_KEY` from `.env.template` with a random one. A key that is already private is kept
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file

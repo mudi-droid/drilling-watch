@@ -324,7 +324,7 @@ Outputs:
     Agent Deployment Chat Endpoint [apptest] [agent]  : "https://datarobot.com/api/v2/deployments/69331fad5e07469e7c4f5c6f/chat/completions"
     Agent Execution Environment ID [apptest] [agent]  : "680fe4949604e9eba46b1775"
     Agent Playground URL [apptest] [agent]            : "https://datarobot.com/usecases/69331e4c3be0efe3b95a7be0/agentic-playgrounds/69331e4d1c036307186c9b16/comparison/chats"
-    Agentic Starter [apptest]             : "https://datarobot.com/custom_applications/6933204a9e21e9b59b5a7bee/"
+    Drilling Watch [apptest]              : "https://datarobot.com/custom_applications/6933204a9e21e9b59b5a7bee/"
     DATABASE_URI                                      : [secret]
     DATAROBOT_APPLICATION_ID                          : "6933204a9e21e9b59b5a7bee"
     DATAROBOT_OAUTH_PROVIDERS                         : (json) []

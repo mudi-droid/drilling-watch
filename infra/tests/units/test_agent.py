@@ -199,7 +199,7 @@ def test_execution_environment_not_set_and_docker_context(monkeypatch):
 
     assert kwargs["resource_name"] == "[unittest] [agent] Execution Environment"
     assert kwargs["programming_language"] == "python"
-    assert kwargs["name"] == "[unittest] [agent] Execution Environment"
+    assert kwargs["name"] == "Drilling Watch Agent [unittest] Execution Environment"
     assert kwargs["description"] == "Execution Environment for [unittest] [agent]"  # fmt: skip
     assert "docker_context_path" in kwargs
     assert "docker_image" not in kwargs
@@ -243,7 +243,7 @@ def test_execution_environment_not_set_with_docker_image(monkeypatch):
 
     assert kwargs["resource_name"] == "[unittest] [agent] Execution Environment"
     assert kwargs["programming_language"] == "python"
-    assert kwargs["name"] == "[unittest] [agent] Execution Environment"
+    assert kwargs["name"] == "Drilling Watch Agent [unittest] Execution Environment"
     assert kwargs["description"] == "Execution Environment for [unittest] [agent]"  # fmt: skip
     assert "docker_image" in kwargs
     assert "docker_context_path" not in kwargs
@@ -495,7 +495,7 @@ def test_custom_model_created(monkeypatch):
     agent_infra.pulumi_datarobot.CustomModel.assert_called_once()
     args, kwargs = agent_infra.pulumi_datarobot.CustomModel.call_args
     assert kwargs["resource_name"] == "[unittest] [agent] Custom Model"
-    assert kwargs["name"] == "[unittest] [agent] Custom Model"
+    assert kwargs["name"] == "Drilling Watch Agent [unittest] Custom Model"
     assert kwargs["base_environment_id"] == agent_infra.agent_execution_environment.id  # fmt: skip
     assert (
         kwargs["base_environment_version_id"]
@@ -635,7 +635,7 @@ def test_agentic_playground_and_blueprint_created(monkeypatch):
     agent_infra.pulumi_datarobot.Playground.assert_called_once()
     args, kwargs = agent_infra.pulumi_datarobot.Playground.call_args
     assert kwargs["resource_name"] == "[unittest] [agent] Agentic Playground"
-    assert kwargs["name"] == "[unittest] [agent] Agentic Playground"
+    assert kwargs["name"] == "Drilling Watch Agent [unittest] Agentic Playground"
     assert kwargs["use_case_id"] == agent_infra.use_case.id
     assert kwargs["playground_type"] == "agentic"
 
@@ -643,7 +643,7 @@ def test_agentic_playground_and_blueprint_created(monkeypatch):
     agent_infra.pulumi_datarobot.LlmBlueprint.assert_called_once()
     args, kwargs = agent_infra.pulumi_datarobot.LlmBlueprint.call_args
     assert kwargs["resource_name"] == "[unittest] [agent] LLM Blueprint"
-    assert kwargs["name"] == "[unittest] [agent] LLM Blueprint"
+    assert kwargs["name"] == "Drilling Watch Agent [unittest] LLM Blueprint"
     assert kwargs["llm_id"] == "chat-interface-custom-model"
     assert kwargs["prompt_type"] == "ONE_TIME_PROMPT"
     assert kwargs[
