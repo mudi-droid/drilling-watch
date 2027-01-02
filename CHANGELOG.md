@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - When a well needs a decision again, the screen says what was chosen last time and how the readings have changed since
   - The council's verdict is now a card in the chat
   - Added `GET /api/v1/readings`, and removed Leaflet
+- Questions about one well that name no time now read the step on screen. They read the end of the hour before, so the answer could disagree with the chart
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
 
 ## 11.9.2
