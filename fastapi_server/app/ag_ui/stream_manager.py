@@ -13,13 +13,14 @@
 # limitations under the License.
 
 import asyncio
+import logging
 import queue
 from collections.abc import AsyncGenerator
 from functools import partial
 from typing import Callable, Dict, Generic, ParamSpec, final
 from uuid import UUID
 
-from ag_ui.core import BaseEvent, RunAgentInput
+from ag_ui.core import BaseEvent, RunAgentInput, RunErrorEvent
 
 from app.ag_ui.base import AGUIAgent
 from app.ag_ui.dr import DataRobotAGUIAgent
@@ -30,6 +31,8 @@ from app.config import Config
 from app.messages import MessageRepository
 
 P = ParamSpec("P")
+
+logger = logging.getLogger(__name__)
 
 
 class NoMoreEvents:
@@ -46,6 +49,7 @@ class AGUIStreamManager(Generic[P]):
 
     def __init__(self, agent_factory: Callable[P, AGUIAgent]):
         self._agent_factory = agent_factory
+        self._tasks: set[asyncio.Task[None]] = set()
 
     async def run(
         self, input: RunAgentInput, *args: P.args, **kwargs: P.kwargs
@@ -53,10 +57,22 @@ class AGUIStreamManager(Generic[P]):
         q: queue.Queue[BaseEvent | NoMoreEvents] = queue.Queue()
 
         async def populate_queue() -> None:
-            agent = self._agent_factory(*args, **kwargs)
-            async for event in agent.run(input):
-                q.put(event)
-            q.put(NoMoreEvents())
+            try:
+                agent = self._agent_factory(*args, **kwargs)
+                async for event in agent.run(input):
+                    q.put(event)
+            except Exception:
+                logger.exception("The agent run failed")
+                q.put(
+                    RunErrorEvent(
+                        message="Something went wrong. Please try again.",
+                        thread_id=input.thread_id,
+                        run_id=input.run_id,
+                    )
+                )
+            finally:
+                # Without this the page waits for an answer that never comes.
+                q.put(NoMoreEvents())
 
         async def iterate_queue() -> AsyncGenerator[BaseEvent, None]:
             while True:
@@ -70,7 +86,10 @@ class AGUIStreamManager(Generic[P]):
                 else:
                     yield e
 
-        asyncio.create_task(populate_queue())
+        # asyncio keeps only a weak reference, so an unheld task can vanish mid-run.
+        task = asyncio.create_task(populate_queue())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
         return iterate_queue()
 

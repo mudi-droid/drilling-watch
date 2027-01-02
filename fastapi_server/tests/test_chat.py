@@ -450,3 +450,30 @@ def test_get_agent_headers_with_empty_api_key(
         "Empty API key value should not be propagated"
     )
     assert len(headers) == 1
+
+
+def test_the_agent_can_tell_people_apart_with_a_new_app_database(
+    session_secret_key: str,
+) -> None:
+    """The app's user numbers start again with a new database. The agent's ids don't."""
+
+    def sent_id(number: str, datarobot_id: str) -> str:
+        auth_ctx = AuthCtx[Metadata](
+            user=AuthUser(id=number, email="someone@example.com"),
+            identities=[
+                Identity(
+                    id="1",
+                    type="datarobot",
+                    provider_type="datarobot_user",
+                    provider_user_id=datarobot_id,
+                )
+            ],
+        )
+        request = Request({"type": "http", "headers": []})
+        headers = get_agent_headers(request, auth_ctx, session_secret_key)
+        assert auth_ctx.user.id == number  # the session keeps the app's own number
+        claims = jwt.decode(headers[AUTH_CTX_HEADER], session_secret_key)
+        return str(claims["user"]["id"])
+
+    assert sent_id("1", "ana") != sent_id("1", "ben")
+    assert sent_id("1", "ana") == sent_id("2", "ana")

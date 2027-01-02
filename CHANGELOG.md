@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased Changes
 - Drilling Watch: replaced the single dashboard with two screens that share one chat
+  - Each signed-in person now has their own clock and decisions, so one person's reset or approval no longer changes the app for everyone
   - Wells: a strip chart of one well's last 15 minutes (flow in and out, standpipe pressure, pit volume, gas) with the operations log drawn on it, and a tab for each well
   - Map: where the wells are, each with its state and decision
   - Approve buttons for shut-in, flow check or no action, pinned above the question box; the agent records each decision and refuses one made for an earlier step
@@ -14,8 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The council's verdict is now a card in the chat
   - Added `GET /api/v1/readings`, and removed Leaflet
 - Questions about one well that name no time now read the step on screen. They read the end of the hour before, so the answer could disagree with the chart
+- The deployed app no longer moves the chat database to and from storage around every read and write, which made each step take about a minute and could leave the chat on "Thinking". It fetches the file once and saves changes in the background
+- A chat whose last answer was cut off can be used again. Tool calls that were only partly saved are no longer sent to the model
+- An error during an answer now ends it with a message, instead of leaving the chat on "Thinking"
+- Opening the app before its server is ready no longer makes the charts disappear after the first reading
 - Brought `fastapi_server/uv.lock` up to date with `core`, which needs `datarobot` 3.16 or later. The app failed to start from the old file
+- A model call that goes quiet for 45 seconds is dropped and tried once more. If that fails too, the chat says so in plain words
 - Kept request headers and cookies out of traces and logs
+- Traces from a local run now reach the Use Case without editing `.env`. They were refused with a 401
 - Pinned every package. Each part's direct dependencies now name one exact version, and the lock files pin everything beneath them
   - Held `opentelemetry-sdk` at 1.45.3 in `mcp_server`. Version 1.46 removed a class the MCP server imports, so the app failed to start on a fresh install
   - Brought the `mcp_server`, `core` and `infra` lock files up to date

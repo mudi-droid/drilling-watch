@@ -72,6 +72,9 @@ functions:
 llms:
   datarobot_llm:
     _type: datarobot-llm-component
+    # A stalled call is dropped after 45 seconds of silence and tried once more.
+    request_timeout: 45
+    max_retries: 2
     # To enable LLM provider fallback/failover, remove the datarobot_llm block above and uncomment the following:
     # datarobot_llm:
     #   _type: datarobot-llm-router

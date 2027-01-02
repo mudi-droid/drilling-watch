@@ -152,3 +152,40 @@ def test_translate_complex() -> None:
 
     for i, (o, e) in enumerate(zip(output, expected)):
         assert o == e, f"Input/output differed at place {i}, {o} == {e}"
+
+
+def test_partly_saved_tool_calls_are_not_sent_to_the_agent() -> None:
+    def message(role: Role, content: str, *calls: MessageToolCall) -> Message:
+        return Message(role=role.value, content=content, tool_calls=list(calls))
+
+    def call(id: str, name: str, content: str | None, busy: bool) -> MessageToolCall:
+        return MessageToolCall(
+            agui_id=id, name=name, content=content, in_progress=busy, arguments="{}"
+        )
+
+    chat = [
+        message(Role.USER, "first"),
+        message(Role.ASSISTANT, "", call("a", "UNKNOWN", "lost its name", False)),
+        message(
+            Role.ASSISTANT,
+            "",
+            call("b", "get_fleet_status", "four wells", False),
+            call("c", "get_ops_log", None, True),
+        ),
+        message(
+            Role.ASSISTANT, "answer", call("b", "get_fleet_status", "again", False)
+        ),
+        message(Role.USER, "second"),
+    ]
+
+    sent = list(translate_messages(chat, for_agent=True))
+
+    assert [(m.role, m.content) for m in sent] == [
+        ("user", "first"),
+        ("assistant", ""),
+        ("tool", "four wells"),
+        ("assistant", "answer"),
+        ("user", "second"),
+    ]
+    # The page still shows everything that was saved.
+    assert len(list(translate_messages(chat))) == 9

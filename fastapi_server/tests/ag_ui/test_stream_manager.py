@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import asyncio
 from typing import AsyncGenerator
 from unittest.mock import MagicMock
 from uuid import UUID
@@ -74,6 +75,33 @@ async def test_returns_output(
         actual.append(event)
 
     assert actual == events
+
+
+async def test_an_error_ends_the_stream() -> None:
+    """Otherwise the page shows "Thinking" until it is reloaded."""
+
+    class Failing(AGUIAgent):
+        async def run(self, input: RunAgentInput) -> AsyncGenerator[BaseEvent, None]:
+            yield RunStartedEvent(thread_id="abc", run_id="123")
+            raise RuntimeError("private detail")
+
+    manager: AGUIStreamManager[[]] = AGUIStreamManager(lambda: Failing("failing"))
+
+    async def collect() -> list[BaseEvent]:
+        run_input = RunAgentInput(
+            thread_id="abc",
+            run_id="123",
+            state=None,
+            messages=[],
+            tools=[],
+            context=[],
+            forwarded_props=None,
+        )
+        return [event async for event in await manager.run(input=run_input)]
+
+    events = await asyncio.wait_for(collect(), timeout=5)
+    assert [event.type.value for event in events] == ["RUN_STARTED", "RUN_ERROR"]
+    assert "private detail" not in str(events)
 
 
 def test_create_storage_dr_agent_uses_dr_agent(config: Config) -> None:
